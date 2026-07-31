@@ -391,3 +391,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Add explicit post-action feedback for accepting or rejecting a car-group invitation while retaining the current server-authoritative status refresh.
 - Keep chat and community unread controls separate as additional notification sources are added.
+
+## 2026-07-31 - Iteration 20 Completed
+
+**Implemented:**
+
+- Message-center invitation actions now retain a page-level success message after the server-authoritative invitation list has reloaded.
+- Accepting an invitation reports that the current status is synchronized; rejecting one reports that the car-group list is synchronized.
+- Existing action locking, Toast errors, and invitation status cards remain unchanged, so feedback never claims success before the API and refresh both complete.
+
+**Verification evidence:**
+
+- The message UI smoke check was first observed failing because invitation feedback had no visible template state, then passed after the state, rendering, and both success paths were completed.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, `npm run test:community-ui`, and `npm run build:h5` all exited with code 0.
+- Runtime checks: `http://localhost:5173/` and `/api/invitations?userId=user-caden` both returned HTTP 200.
+
+**Next unattended focus:**
+
+- Verify the message-center invitation feedback in a browser interaction sequence with a real pending invitation.
+- Avoid adding a second notification history model while the current invitation cards already provide the authoritative lifecycle state.
