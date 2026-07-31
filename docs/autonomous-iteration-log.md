@@ -98,3 +98,26 @@ This document records unattended changes made while the project owner is away. E
 
 - Add unread notification sources for community replies and post interactions using the same persisted activity model.
 - Evaluate whether invitation actions should remain represented by their explicit pending status or become individual notification records.
+
+## 2026-07-31 - Iteration 5 Completed
+
+**Implemented:**
+
+- Added a persisted community-activity model for player-facing responses: a comment or like from another player creates an activity for the post author; self-interactions do not create noise.
+- Added activity listing and bulk-read APIs at `/api/community/activities` and `/api/community/activities/read`.
+- Message center now has a Community Responses section with actor, interaction type, post title, comment excerpt, unread styling, direct post navigation, and one-tap clear for unread activity.
+- Community activity unread counts are included in the global message tab badge alongside group-chat unread counts.
+
+**Verification evidence:**
+
+- The community-activity service test was first observed failing because `listCommunityActivities` did not exist, then passed after the activity creation, listing, and read-state behavior were added.
+- The message UI smoke check was first observed failing because community activity UI was absent, then passed after implementation.
+- Prisma Client was regenerated and `npm run db:push` completed after adding the `CommunityActivity` model; the backend was restarted and is listening on port 4000.
+- `apps/backend`: `npm run test`, `npm run test:prisma-store`, and `npm run build` exited with code 0.
+- `apps/frontend`: `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, `npm run test:auth-ui`, `npm run test:merchant-publish-ui`, `npm run test:script-library-ui`, `npm run test:car-group-ui`, and `npm run test:messages-ui` exited with code 0.
+- Runtime checks: `/api/community/activities?userId=user-aurora` and `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Decide whether invitation lifecycle changes should become retained activity records or stay represented by the current action-state cards.
+- Add topic-level community discovery on the home page only when there is enough local activity to avoid empty decorative modules.
