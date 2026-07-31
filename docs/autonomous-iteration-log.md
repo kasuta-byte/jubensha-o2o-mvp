@@ -335,3 +335,41 @@ This document records unattended changes made while the project owner is away. E
 
 - Test persisted-store activity deduplication against PostgreSQL, not only runtime-state service behavior.
 - Review realtime activity refresh for duplicate client reloads and stale badge counts under rapid events.
+
+
+## 2026-07-31 - Iteration 17 Completed
+
+**Implemented:**
+
+- Added PostgreSQL store regression coverage for the community-activity lifecycle introduced in Iteration 16.
+- The test creates a deduplicated like activity through the service, saves it through `PrismaStateStore`, reloads it, marks that single activity read, saves again, and confirms `readAt` survives a second database load.
+- No schema migration was required: current Prisma mappings already preserve activity IDs, recipients, actors, posts, types, excerpts, creation time, and read state correctly.
+
+**Verification evidence:**
+
+- `apps/backend`: `npm run test:prisma-store` exited with code 0 against the configured PostgreSQL instance.
+- `apps/frontend`: `npm run test:messages-ui` and `npm run type-check` exited with code 0.
+
+**Next unattended focus:**
+
+- Avoid redundant refresh work when several private realtime events arrive in rapid succession.
+- Keep persisted activity behavior covered for both deduplication and per-item read state as notification types expand.
+
+## 2026-07-31 - Iteration 18 Completed
+
+**Implemented:**
+
+- Message-center realtime events now use a 240ms coalescing window, preventing a burst of private events from launching repeated invitation, chat, and community-activity requests.
+- Concurrent message loads now share one in-flight Promise, so manual refresh, page entry, retry, and a realtime callback cannot duplicate the same three API calls.
+- Pending realtime timers are cleared on page unload; manual pull-to-refresh remains immediate and keeps its existing refresh indicator.
+
+**Verification evidence:**
+
+- The new message UI smoke assertions were first observed failing because neither realtime scheduling nor shared load state existed, then passed after implementation.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:community-ui` all exited with code 0.
+- Runtime services remained available during verification; the H5 build completed successfully.
+
+**Next unattended focus:**
+
+- Verify the coalesced refresh behavior with a browser-level realtime event sequence when the in-app browser is available.
+- Keep the message center's explicit manual refresh path separate from event-driven throttling.
