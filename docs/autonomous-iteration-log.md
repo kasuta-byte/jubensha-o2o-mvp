@@ -57,3 +57,22 @@ This document records unattended changes made while the project owner is away. E
 **Next unattended focus:**
 
 - Define a persistent unread-notification model for comments, likes, favorites, invitations, and session announcements before adding badges or notification-center UI.
+
+## 2026-07-31 - Iteration 3 Completed
+
+**Implemented:**
+
+- Community feed now supports case-insensitive keyword discovery across post titles, bodies, and topics, while retaining its existing city, channel, pagination, spoiler, and interaction behavior.
+- Community UI adds a compact keyword field with submit, clear, and blank-keyword handling. This makes the homepage's community entry useful for players looking for a particular script, topic, or emotional-memory discussion.
+
+**Verification evidence:**
+
+- The new service test was first observed failing because keyword filtering was absent, then passing after implementation.
+- `apps/backend`: `npm run test` and `npm run build` exited with code 0.
+- `apps/frontend`: `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, and `npm run test:messages-ui` exited with code 0.
+- Runtime check: `/api/community/posts?city=广州` returned 3 records, while the same endpoint with `keyword=镜海` returned 2 matching records.
+
+**Next unattended focus:**
+
+- Surface relevant community topics on the homepage after validating which topics have enough local activity.
+- Define persistent unread notifications before introducing player-facing message badges.
