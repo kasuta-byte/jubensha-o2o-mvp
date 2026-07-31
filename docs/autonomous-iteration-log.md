@@ -258,3 +258,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Add clear, non-destructive recovery guidance if image upload or post publishing fails after a draft has been saved.
 - Keep local drafts device-scoped; cross-device sync would require explicit account storage, retention, and privacy decisions.
+
+## 2026-07-31 - Iteration 13 Completed
+
+**Implemented:**
+
+- Community publishing now clearly tells players when a failed image upload or post submission did not discard their work.
+- A local draft-preservation notice appears only when an error occurs and the form contains recoverable content; it is removed after successful publishing or when the draft is cleared.
+- Upload and publish errors retain their existing actionable toast messages while the persistent form notice explains the recovery state.
+
+**Verification evidence:**
+
+- The community UI smoke check was first observed failing because no draft-recovery feedback existed, then passed after implementation.
+- `apps/frontend`: `npm run test:community-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `http://localhost:5173/` returned HTTP 200; `/api/community/posts?city=广州` returned HTTP 200 with 3 posts.
+
+**Next unattended focus:**
+
+- Improve topic discovery from an individual community post without exposing a separate unmoderated follow graph.
+- Continue to keep draft recovery local and transparent; do not imply cross-device restoration.
