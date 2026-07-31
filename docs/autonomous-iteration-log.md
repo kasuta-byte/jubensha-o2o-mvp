@@ -220,3 +220,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Improve the message center's empty conversation guidance with a direct route back to currently enterable sessions.
 - Do not introduce direct-message storage or social-graph behavior without a separate privacy and moderation design.
+
+## 2026-07-31 - Iteration 11 Completed
+
+**Implemented:**
+
+- Message center now detects a fully empty inbox across community responses, car-group invitations, and session chats.
+- In that state it presents one concise Next Step card explaining what will appear here after a player joins a session, with a direct Go Find Sessions action back to the homepage.
+- The guide is hidden as soon as any real message content exists, preserving the existing invitation, community-response, and chat hierarchy.
+
+**Verification evidence:**
+
+- The message UI smoke check was first observed failing because the empty-inbox guide was absent, then passed after implementation.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:community-ui` all exited with code 0.
+- Runtime checks: `http://localhost:5173/` returned HTTP 200; `/api/home?userId=user-aurora` returned 2 grab sessions and 2 carpool sessions for the destination screen.
+
+**Next unattended focus:**
+
+- Check the community create flow for draft-loss prevention and validation feedback before expanding posting capabilities.
+- Keep the current message model centered on car-group and community activity; direct messages remain intentionally out of scope pending privacy requirements.
