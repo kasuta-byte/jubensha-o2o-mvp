@@ -76,3 +76,25 @@ This document records unattended changes made while the project owner is away. E
 
 - Surface relevant community topics on the homepage after validating which topics have enough local activity.
 - Define persistent unread notifications before introducing player-facing message badges.
+
+## 2026-07-31 - Iteration 4 Completed
+
+**Implemented:**
+
+- Added persistent member-level chat read time through the runtime state, Prisma schema, Prisma state mapping, and `POST /api/chats/:chatId/read`.
+- Chat summaries now expose `unreadCount`, excluding the member's own messages and clearing after the member marks a conversation read.
+- The message center shows per-conversation unread counts, a total unread shortcut, and a one-tap action to clear unread chat notifications.
+- Opening a session group chat marks it read and refreshes the application-level message badge. The bottom message tab now uses the native uni-app badge API for chat unread counts.
+
+**Verification evidence:**
+
+- The unread-summary service test was first observed failing with `undefined !== 1`, then passed after the read-time model and service behavior were added.
+- Prisma Client was regenerated and `npm run db:push` completed after the `ChatMember.lastReadAt` schema addition; the backend was restarted and `127.0.0.1:4000` is listening again.
+- `apps/backend`: `npm run test`, `npm run test:prisma-store`, and `npm run build` exited with code 0.
+- `apps/frontend`: `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, `npm run test:auth-ui`, `npm run test:merchant-publish-ui`, `npm run test:script-library-ui`, `npm run test:car-group-ui`, and `npm run test:messages-ui` exited with code 0.
+- Runtime checks: backend home and chat-list APIs and `http://localhost:5173/` all returned HTTP 200.
+
+**Next unattended focus:**
+
+- Add unread notification sources for community replies and post interactions using the same persisted activity model.
+- Evaluate whether invitation actions should remain represented by their explicit pending status or become individual notification records.
