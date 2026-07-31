@@ -181,3 +181,23 @@ This document records unattended changes made while the project owner is away. E
 
 - Improve the home-to-search handoff so the home page can pass an intentional search context instead of only opening a blank search page.
 - Continue testing community and message flows against the live backend before adding more notification surface area.
+
+## 2026-07-31 - Iteration 9 Completed
+
+**Implemented:**
+
+- Homepage now includes a compact Quick Find block immediately below the main search call-to-action: Find Grab, Find Open Seats, Choose a Script, and Find a Store.
+- Quick Find opens the existing search page with a constrained type parameter. The search page validates that parameter against its real category list, selects it, and immediately loads matching results.
+- The normal all-category search button remains available. Unknown or missing navigation parameters safely leave the user on the normal blank search state.
+
+**Verification evidence:**
+
+- Homepage and search UI smoke checks were first observed failing because the quick entry and navigation-context handling were absent, then passed after implementation.
+- During verification, the template's escaped inline arguments and uni-app's optional `onLoad` query were identified as framework type-boundary issues and corrected. The final `npm run type-check` and `npm run build:h5` both exited with code 0.
+- `apps/frontend`: `npm run test:home-session-entry-ui`, `npm run test:search-ui`, `npm run test:community-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `/api/search?keyword=&type=grab` returned 2 available grab results; `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Review community feed and message-center empty/error states for the same level of action-oriented guidance now present in search.
+- Retain the current search parameters as navigation context only; do not add a global search-history model until user identity and privacy rules are explicitly designed.
