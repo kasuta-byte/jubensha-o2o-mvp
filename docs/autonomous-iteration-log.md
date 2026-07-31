@@ -373,3 +373,21 @@ This document records unattended changes made while the project owner is away. E
 
 - Verify the coalesced refresh behavior with a browser-level realtime event sequence when the in-app browser is available.
 - Keep the message center's explicit manual refresh path separate from event-driven throttling.
+
+## 2026-07-31 - Iteration 19 Completed
+
+**Implemented:**
+
+- Message center now exposes the existing chat-only unread clearing action as a visible `群聊已读` control when group-chat unread messages exist.
+- The control calls only `clearUnreadChats`, so community-response unread state remains independent and continues to use its own per-item or all-read actions.
+- The action is placed at the top of the message center near the aggregate unread count, making it available without opening each conversation.
+
+**Verification evidence:**
+
+- The message UI smoke check was first observed failing because `clearUnreadChats` had no visible template entry, then passed after the control was added.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, `npm run test:community-ui`, and `npm run build:h5` all exited with code 0.
+
+**Next unattended focus:**
+
+- Add explicit post-action feedback for accepting or rejecting a car-group invitation while retaining the current server-authoritative status refresh.
+- Keep chat and community unread controls separate as additional notification sources are added.
