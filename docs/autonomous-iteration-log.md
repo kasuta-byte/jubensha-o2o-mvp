@@ -140,3 +140,24 @@ This document records unattended changes made while the project owner is away. E
 
 - Define durable invitation lifecycle activity only if it improves beyond the current explicit invitation cards.
 - Explore home-page topic discovery using only populated local topics.
+
+## 2026-07-31 - Iteration 7 Completed
+
+**Implemented:**
+
+- Home feed now aggregates up to five populated community topics from the current city, counting real post topics and ordering them by activity.
+- Homepage adds a Same-City Hot Topics module next to the community preview. It shows the actual topic and activity count, not a hard-coded recommendation list.
+- Selecting a topic stores a short-lived community keyword, opens the community tab, and applies the filter on return. This preserves the tab navigation model while taking players directly to relevant discussion.
+
+**Verification evidence:**
+
+- The home-topic service test was first observed failing because `communityTopics` was absent, then passed after aggregation was added.
+- The home UI smoke check was first observed failing because the topic module was absent, then passed after implementation.
+- `apps/backend`: `npm run test` and `npm run build` exited with code 0.
+- `apps/frontend`: `npm run test:home-session-entry-ui`, `npm run test:community-ui`, `npm run type-check`, and `npm run build:h5` exited with code 0.
+- Runtime check: `/api/home?userId=user-aurora` returned HTTP 200 with 5 community topics.
+
+**Next unattended focus:**
+
+- Keep invitation lifecycle represented by the existing action cards unless player feedback shows a retained activity history is needed.
+- Prioritize usability defects or evidence from the current homepage, community, and message flows over adding more surface area.
