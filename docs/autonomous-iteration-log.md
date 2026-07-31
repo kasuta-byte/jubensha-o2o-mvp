@@ -296,3 +296,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Review message-center behavior after invitation actions to make state changes visible without requiring a manual refresh.
 - Preserve the current topic route as a keyword shortcut; topic subscriptions remain deliberately out of scope.
+
+## 2026-07-31 - Iteration 15 Completed
+
+**Implemented:**
+
+- Opening an unread community response in the message center now marks only that activity as read through the persisted activity API.
+- The message center refreshes community activities and the global tab badge after the individual read succeeds, so unrelated unread responses remain visible.
+- If the read request fails, the user can still open the referenced post and receives a non-blocking synchronization error instead of being trapped in the message center.
+
+**Verification evidence:**
+
+- The message UI smoke check was first observed failing because activity cards always opened posts without an individual read action, then passed after implementation.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:community-ui` all exited with code 0.
+- Runtime checks: `/api/community/activities?userId=user-aurora` returned HTTP 200; `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Review activity ordering and duplicate behavior under repeated realtime events before adding more notification types.
+- Keep invitation and community activity actions separate so a player can clear one notification type without losing the other.
