@@ -161,3 +161,23 @@ This document records unattended changes made while the project owner is away. E
 
 - Keep invitation lifecycle represented by the existing action cards unless player feedback shows a retained activity history is needed.
 - Prioritize usability defects or evidence from the current homepage, community, and message flows over adding more surface area.
+
+## 2026-07-31 - Iteration 8 Completed
+
+**Implemented:**
+
+- Search page now distinguishes its initial state, loading state, empty results, and request failure instead of showing the same empty prompt for every case.
+- Search submission is single-flight protected, trims user input, and exposes a retry action after a failed request.
+- Changing the search category after a search automatically refreshes the current keyword with the new category. Request version tracking prevents an older response from replacing newer results.
+- Added a dedicated `test:search-ui` smoke check to keep these interaction states visible in future edits.
+
+**Verification evidence:**
+
+- The new search UI smoke check was first observed failing because the page had no loading state, then passed after implementation.
+- `apps/frontend`: `npm run test:search-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `/api/search?keyword=镜海&type=all` returned 2 real results; `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Improve the home-to-search handoff so the home page can pass an intentional search context instead of only opening a blank search page.
+- Continue testing community and message flows against the live backend before adding more notification surface area.
