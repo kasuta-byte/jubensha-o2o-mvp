@@ -315,3 +315,23 @@ This document records unattended changes made while the project owner is away. E
 
 - Review activity ordering and duplicate behavior under repeated realtime events before adding more notification types.
 - Keep invitation and community activity actions separate so a player can clear one notification type without losing the other.
+
+## 2026-07-31 - Iteration 16 Completed
+
+**Implemented:**
+
+- Backend community activity creation now collapses repeated unread likes from the same player on the same post into one activity. New likes after the prior activity is read still create a new notification; comments remain one activity per comment.
+- Message-center community response cards now label each item as Comment or Resonance, making mixed response types scannable without opening the post.
+- The existing individual-read behavior remains intact and continues to refresh the global message badge after persistence.
+
+**Verification evidence:**
+
+- The new backend regression test was first observed failing with two unread like activities instead of one, then passed after the deduplication rule was added.
+- `apps/backend`: `npm run test` and `npm run build` exited with code 0.
+- `apps/frontend`: `npm run test:messages-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:community-ui` all exited with code 0.
+- Runtime checks: `/api/community/activities?userId=user-aurora` returned HTTP 200; `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Test persisted-store activity deduplication against PostgreSQL, not only runtime-state service behavior.
+- Review realtime activity refresh for duplicate client reloads and stale badge counts under rapid events.
