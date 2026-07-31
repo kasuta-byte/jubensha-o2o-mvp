@@ -277,3 +277,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Improve topic discovery from an individual community post without exposing a separate unmoderated follow graph.
 - Continue to keep draft recovery local and transparent; do not imply cross-device restoration.
+
+## 2026-07-31 - Iteration 14 Completed
+
+**Implemented:**
+
+- Community post-detail topic chips are now interactive discovery links rather than decorative metadata.
+- Selecting a topic returns the player to the community tab with that topic automatically applied as the existing keyword filter.
+- The interaction reuses the established short-lived navigation context used by homepage hot topics, so no new follow graph, social storage, or moderation surface was introduced.
+
+**Verification evidence:**
+
+- The community UI smoke check was first observed failing because detail topics had no exploration behavior, then passed after implementation.
+- `apps/frontend`: `npm run test:community-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `http://localhost:5173/` returned HTTP 200; `/api/community/posts?city=广州&keyword=镜海` returned 2 matching posts.
+
+**Next unattended focus:**
+
+- Review message-center behavior after invitation actions to make state changes visible without requiring a manual refresh.
+- Preserve the current topic route as a keyword shortcut; topic subscriptions remain deliberately out of scope.
