@@ -19,3 +19,25 @@ This document records unattended changes made while the project owner is away. E
 - Improve conversation feedback and sending behavior in the chat screen.
 
 **Deferred deliberately:** Read receipts, push notifications, direct messages, and persistent unread counters require a separate data-model design.
+
+## 2026-07-31 - Iteration 1 Completed
+
+**Implemented:**
+
+- Homepage now exposes up to two current-city community highlights from the real backend feed, with author, city, spoiler-safe copy, engagement counts, and direct detail navigation.
+- Homepage adds initial loading, retryable load failure, pull-to-refresh, and single-flight sorting safeguards while retaining the existing quick-entry booking flow.
+- Message center now shows pending-invitation quantity, receipt times, clearer status-specific invitation context, action-in-progress protection, latest chat times, active identity, and a direct session shortcut.
+- Session chat now exposes loading and retryable error states, current-user bubble alignment, timestamps, identity-switch protection, a 300-character composer with send protection, and a direct session shortcut.
+
+**Verification evidence:**
+
+- Backend targeted home-highlight test was first observed failing because `communityHighlights` was absent, then passing after implementation.
+- `apps/frontend`: `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, `npm run test:auth-ui`, `npm run test:merchant-publish-ui`, `npm run test:script-library-ui`, `npm run test:car-group-ui`, and `npm run test:messages-ui` all exited with code 0.
+- `apps/backend`: `npm run test`, `npm run test:service`, and `npm run build` all exited with code 0.
+- Runtime checks: `http://127.0.0.1:4000/api/home?userId=user-aurora` returned HTTP 200 with two `communityHighlights`; `http://localhost:5173/` returned HTTP 200; the rendered homepage displayed those two cards and produced no browser-console errors.
+
+**Next unattended focus:**
+
+- Add a lightweight community notification surface after defining persistent unread-counter data.
+- Add message search and conversation filtering once direct-message rules are designed.
+- Keep push delivery and read receipts deferred until authenticated device registration and notification preference storage are available.
