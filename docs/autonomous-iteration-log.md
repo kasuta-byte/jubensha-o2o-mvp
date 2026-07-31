@@ -121,3 +121,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Decide whether invitation lifecycle changes should become retained activity records or stay represented by the current action-state cards.
 - Add topic-level community discovery on the home page only when there is enough local activity to avoid empty decorative modules.
+
+## 2026-07-31 - Iteration 6 Completed
+
+**Implemented:**
+
+- Community likes and comments now notify the original post author through the existing private `user:<id>` realtime channel.
+- Comment responses expose the intended activity recipient from the service layer, so realtime delivery does not rely on a client-side lookup or leak another user's data.
+- The message center already subscribes to the private user channel; received community-activity events now refresh its activity list and message badge without waiting for a page re-entry.
+
+**Verification evidence:**
+
+- The comment-recipient service test was first observed failing with an undefined recipient, then passed after the service response was extended.
+- `apps/backend`: targeted service test, `npm run test`, and `npm run build` exited with code 0.
+- Runtime check: `/api/community/activities?userId=user-aurora` returned HTTP 200 after the backend update.
+
+**Next unattended focus:**
+
+- Define durable invitation lifecycle activity only if it improves beyond the current explicit invitation cards.
+- Explore home-page topic discovery using only populated local topics.
