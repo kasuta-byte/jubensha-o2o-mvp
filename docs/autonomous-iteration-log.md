@@ -41,3 +41,19 @@ This document records unattended changes made while the project owner is away. E
 - Add a lightweight community notification surface after defining persistent unread-counter data.
 - Add message search and conversation filtering once direct-message rules are designed.
 - Keep push delivery and read receipts deferred until authenticated device registration and notification preference storage are available.
+
+## 2026-07-31 - Iteration 2 Completed
+
+**Implemented:**
+
+- Message center now has an explicit initial synchronization state, retryable load failure state, and pull-to-refresh behavior.
+- Invitation and chat loading are consolidated into one refresh path, so manual refresh and realtime notifications cannot leave the two message sections out of sync.
+
+**Verification evidence:**
+
+- The message-center UI smoke check was first observed failing because `refreshMessages` did not exist, then passing after implementation.
+- `apps/frontend`: `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:community-ui`, `npm run test:auth-ui`, `npm run test:merchant-publish-ui`, `npm run test:script-library-ui`, `npm run test:car-group-ui`, and `npm run test:messages-ui` all exited with code 0.
+
+**Next unattended focus:**
+
+- Define a persistent unread-notification model for comments, likes, favorites, invitations, and session announcements before adding badges or notification-center UI.
