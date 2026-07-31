@@ -201,3 +201,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Review community feed and message-center empty/error states for the same level of action-oriented guidance now present in search.
 - Retain the current search parameters as navigation context only; do not add a global search-history model until user identity and privacy rules are explicitly designed.
+
+## 2026-07-31 - Iteration 10 Completed
+
+**Implemented:**
+
+- Community feed now displays an active-filter context bar after a keyword search succeeds, naming the keyword the visible feed actually represents.
+- The context bar includes a direct Return to All action, reusing the existing reset and feed-refresh behavior rather than adding a second search path.
+- Filter context is based on the most recently successful request, so typing in the input field cannot incorrectly relabel the already-rendered list before the new query completes.
+
+**Verification evidence:**
+
+- The community UI smoke check was first observed failing because active keyword context was absent, then passed after implementation.
+- `apps/frontend`: `npm run test:community-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `/api/community/posts?city=广州&keyword=镜海` returned 2 matching posts; `http://localhost:5173/` returned HTTP 200.
+
+**Next unattended focus:**
+
+- Improve the message center's empty conversation guidance with a direct route back to currently enterable sessions.
+- Do not introduce direct-message storage or social-graph behavior without a separate privacy and moderation design.
