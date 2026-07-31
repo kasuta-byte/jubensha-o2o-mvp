@@ -239,3 +239,22 @@ This document records unattended changes made while the project owner is away. E
 
 - Check the community create flow for draft-loss prevention and validation feedback before expanding posting capabilities.
 - Keep the current message model centered on car-group and community activity; direct messages remain intentionally out of scope pending privacy requirements.
+
+## 2026-07-31 - Iteration 12 Completed
+
+**Implemented:**
+
+- Community publishing now saves a local account-scoped draft while a player edits: channel, title, body, city, topics, uploaded image URLs, spoiler setting, and selected session are retained.
+- Returning to the publisher restores a valid non-empty draft. The restore path validates stored fields and ignores malformed values rather than injecting unknown data into the form.
+- Successfully publishing a post clears its draft before navigating away. Empty forms do not leave placeholder drafts behind.
+
+**Verification evidence:**
+
+- The community UI smoke check was first observed failing because draft persistence was absent, then passed after implementation.
+- `apps/frontend`: `npm run test:community-ui`, `npm run type-check`, `npm run build:h5`, `npm run test:home-session-entry-ui`, `npm run test:search-ui`, and `npm run test:messages-ui` all exited with code 0.
+- Runtime checks: `http://localhost:5173/` returned HTTP 200; `/api/community/posts?city=广州` returned 3 existing posts.
+
+**Next unattended focus:**
+
+- Add clear, non-destructive recovery guidance if image upload or post publishing fails after a draft has been saved.
+- Keep local drafts device-scoped; cross-device sync would require explicit account storage, retention, and privacy decisions.
