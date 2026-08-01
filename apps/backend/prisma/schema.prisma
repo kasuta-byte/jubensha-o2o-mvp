@@ -1,0 +1,520 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountRole {
+  player
+  merchant
+  dm
+}
+
+enum SessionType {
+  grab
+  carpool
+}
+
+enum SessionStatus {
+  draft
+  scheduled
+  vip_grabbing
+  public_grabbing
+  carpooling
+  formed
+  in_progress
+  finished
+  cancelled
+}
+
+enum LockStatus {
+  locked
+  confirmed
+  expired
+  released
+}
+
+enum CarGroupStatus {
+  grabbing
+  private_inviting
+  carpooling
+  formed
+  cancelled
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  fulfilled
+  rejected
+  revoked
+}
+
+enum OrderStatus {
+  pending_payment
+  paid
+  cancelled
+  refund_pending
+  refunded
+  completed
+}
+
+enum CommunityChannel {
+  local
+  script
+}
+
+enum CommunitySpoilerLevel {
+  no_spoiler
+  spoiler
+}
+
+enum CommunityReportReason {
+  spam
+  spoiler
+  harassment
+  other
+}
+
+enum CommunityActivityType {
+  comment
+  like
+}
+
+model User {
+  id                  String       @id
+  username            String       @unique
+  password            String
+  phone               String       @unique
+  nickname            String
+  level               Int
+  city                String
+  badges              String[]
+  roles               AccountRole[]
+  activeRole          AccountRole
+  merchantId          String?
+  dmId                String?
+  merchantVipStoreIds String[]
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  orders    Order[]
+  locks     RoleLock[]
+  reminders SessionReminder[]
+  sentCarInvitations     CarInvitation[] @relation("CarInvitationInviter")
+  receivedCarInvitations CarInvitation[] @relation("CarInvitationInvitee")
+  communityPosts CommunityPost[]
+  communityComments CommunityComment[]
+  communityLikes CommunityLike[]
+  communityFavorites CommunityFavorite[]
+  communityReports CommunityReport[]
+  receivedCommunityActivities CommunityActivity[] @relation("CommunityActivityRecipient")
+  createdCommunityActivities  CommunityActivity[] @relation("CommunityActivityActor")
+}
+
+model Merchant {
+  id          String   @id
+  ownerUserId String
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stores   Store[]
+  sessions Session[]
+  vips     MerchantVip[]
+}
+
+model MerchantVip {
+  id         String @id @default(cuid())
+  merchantId String
+  userId     String
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, userId])
+}
+
+model Store {
+  id           String   @id
+  merchantId   String
+  name         String
+  logo         String
+  heroImage    String
+  rating       Float
+  averagePrice Int
+  address      String
+  city         String
+  phone        String
+  openHours    String
+  popularity   Int
+  distanceKm   Float
+  hotComment   String
+  reviews      Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  sessions Session[]
+}
+
+model Script {
+  id              String   @id
+  title           String
+  cover           String
+  type            String
+  subType         String
+  publisher       String
+  releaseDate     String
+  rating          Float
+  intro           String
+  detail          String
+  yearRank        Int
+  seasonRank      Int
+  characters      Json
+  relationshipMap String
+  reviews         Json
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sessions Session[]
+}
+
+model DmProfile {
+  id                String   @id
+  userId            String
+  name              String
+  alias             String
+  avatar            String
+  gender            String
+  rating            Float
+  city              String
+  residentStoreId   String
+  residentStoreName String
+  popularity        Int
+  distanceKm        Float
+  yearRank          Int
+  seasonRank        Int
+  specialties       String[]
+  hotComment        String
+  reviews           Json
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  sessions Session[]
+}
+
+model Session {
+  id                   String        @id
+  type                 SessionType
+  merchantId           String
+  scriptId             String
+  storeId              String
+  dmId                 String
+  title                String
+  startsAt             DateTime
+  location             String
+  city                 String
+  price                Int
+  popularity           Int
+  distanceKm           Float
+  scriptType           String
+  scriptPublisher      String
+  scriptRating         Float
+  storeRating          Float
+  dmRating             Float
+  yearRank             Int
+  seasonRank           Int
+  status               SessionStatus
+  vipEnabled           Boolean
+  vipWindowStartsAt    DateTime?
+  publicWindowStartsAt DateTime
+  grabEndsAt           DateTime
+  carpoolEndsAt        DateTime
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  merchant  Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  script    Script             @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  store     Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  dm        DmProfile          @relation(fields: [dmId], references: [id], onDelete: Cascade)
+  roles     SessionRole[]
+  locks     RoleLock[]
+  orders    Order[]
+  whitelist SessionWhitelist[]
+  reminders SessionReminder[]
+  chat      ChatThread?
+  carGroups CarGroup[]
+  communityPosts CommunityPost[]
+}
+
+model CommunityPost {
+  id            String               @id
+  authorUserId  String
+  channel       CommunityChannel
+  title         String
+  body          String
+  images        String[]
+  topics        String[]
+  city          String
+  spoilerLevel  CommunitySpoilerLevel
+  sessionId     String?
+  createdAt     DateTime
+  updatedAt     DateTime             @updatedAt
+
+  author    User               @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  session   Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  comments  CommunityComment[]
+  likes     CommunityLike[]
+  favorites CommunityFavorite[]
+  reports   CommunityReport[]
+  activities CommunityActivity[]
+
+  @@index([channel, city, createdAt])
+}
+
+model CommunityComment {
+  id           String         @id
+  postId       String
+  authorUserId String
+  content      String
+  createdAt    DateTime
+
+  post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model CommunityLike {
+  postId String
+  userId String
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+}
+
+model CommunityFavorite {
+  postId String
+  userId String
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+}
+
+model CommunityReport {
+  id             String                @id
+  postId         String
+  reporterUserId String
+  reason         CommunityReportReason
+  createdAt      DateTime
+
+  post     CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporter User          @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, reporterUserId])
+}
+
+model CommunityActivity {
+  id              String                @id
+  recipientUserId String
+  actorUserId     String
+  postId          String
+  commentId       String?
+  type            CommunityActivityType
+  excerpt         String
+  createdAt       DateTime
+  readAt          DateTime?
+
+  recipient User          @relation("CommunityActivityRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  actor     User          @relation("CommunityActivityActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, readAt, createdAt])
+  @@index([postId])
+}
+
+model CarGroup {
+  id            String        @id
+  sessionId     String
+  carNumber     Int
+  capacity      Int
+  leaderUserId  String?
+  status        CarGroupStatus
+  grabEndsAt    DateTime
+  carpoolEndsAt DateTime
+  createdAt     DateTime
+  updatedAt     DateTime      @updatedAt
+
+  session      Session          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  roles        CarGroupRole[]
+  orders       Order[]
+  invitations  CarInvitation[]
+
+  @@unique([sessionId, carNumber])
+  @@index([sessionId, status])
+}
+
+model CarGroupRole {
+  id               String   @id
+  carGroupId       String
+  sourceScriptRoleId String
+  name             String
+  summary          String
+  claimedByOrderId String?
+  lockedByLockId   String?
+  lockExpiresAt    DateTime?
+
+  carGroup CarGroup @relation(fields: [carGroupId], references: [id], onDelete: Cascade)
+
+  @@index([carGroupId])
+}
+
+model SessionRole {
+  id               String  @id
+  sessionId        String
+  name             String
+  summary          String
+  claimedByOrderId String?
+  lockedByLockId   String?
+  lockExpiresAt    DateTime?
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model SessionWhitelist {
+  id        String @id @default(cuid())
+  sessionId String
+  userId    String
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+}
+
+model SessionReminder {
+  id        String   @id
+  sessionId String
+  userId    String
+  kind      String
+  createdAt DateTime
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId, kind])
+}
+
+model RoleLock {
+  id        String     @id
+  sessionId String
+  roleId    String
+  userId    String
+  orderId   String     @unique
+  status    LockStatus
+  expiresAt DateTime
+  createdAt DateTime
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, roleId, status])
+  @@index([sessionId, userId, status])
+}
+
+model Order {
+  id        String      @id
+  sessionId String
+  carGroupId String?
+  chatId    String?
+  userId    String
+  roleId    String
+  roleName  String
+  createdAt DateTime
+  paidAt    DateTime?
+  status    OrderStatus
+
+  session Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  carGroup CarGroup? @relation(fields: [carGroupId], references: [id], onDelete: SetNull)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lock    RoleLock?
+  invitations CarInvitation[]
+
+  @@index([sessionId, roleId, status])
+  @@index([sessionId, userId, status])
+}
+
+model CarInvitation {
+  id             String           @id
+  carGroupId     String
+  inviterUserId  String
+  inviteeUserId  String
+  status         InvitationStatus
+  orderId        String?
+  reservedAt     DateTime
+  acceptedAt     DateTime?
+  fulfilledAt    DateTime?
+  createdAt      DateTime
+
+  carGroup CarGroup @relation(fields: [carGroupId], references: [id], onDelete: Cascade)
+  inviter  User     @relation("CarInvitationInviter", fields: [inviterUserId], references: [id], onDelete: Cascade)
+  invitee  User     @relation("CarInvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Cascade)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([carGroupId, inviteeUserId])
+  @@index([inviteeUserId, status])
+}
+
+model ChatThread {
+  id        String @id
+  sessionId String @unique
+  title     String
+
+  session  Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  members  ChatMember[]
+  messages ChatMessage[]
+}
+
+model ChatMember {
+  id         String @id @default(cuid())
+  chatId     String
+  userId     String
+  orderId    String
+  activeMode String
+  roleId     String
+  roleName   String
+  lastReadAt DateTime?
+
+  chat ChatThread @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, userId])
+}
+
+model ChatMessage {
+  id                 String   @id
+  chatId             String
+  senderUserId       String
+  senderName         String
+  senderIdentityMode String
+  senderRoleName     String?
+  content            String
+  sentAt             DateTime
+
+  chat ChatThread @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}
+
+model AiChatEntry {
+  id        String @id
+  orderId   String
+  roleName  String
+  prompt    String
+}

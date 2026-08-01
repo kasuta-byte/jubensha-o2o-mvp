@@ -1,0 +1,35 @@
+{
+  "name": "@jubensha/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test": "tsx --test tests/service.test.ts tests/store.test.ts tests/app.test.ts",
+    "test:service": "tsx --test tests/service.test.ts",
+    "test:store": "tsx --test tests/store.test.ts",
+    "test:prisma-store": "tsx --test tests/prisma-store.test.ts",
+    "test:watch": "tsx --test --watch tests/service.test.ts tests/store.test.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
+    "db:push": "prisma db push",
+    "db:seed": "tsx src/prisma-seed.ts"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^8.3.1",
+    "@fastify/static": "^7.0.4",
+    "@prisma/client": "^5.22.0",
+    "dotenv": "^16.4.7",
+    "fastify": "4.28.1",
+    "jose": "^6.2.5",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "prisma": "^5.22.0",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  }
+}

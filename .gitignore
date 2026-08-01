@@ -1,4 +1,6 @@
 .worktrees/
+.runtime-logs/
+.superpowers/
 node_modules/
 dist/
 .env

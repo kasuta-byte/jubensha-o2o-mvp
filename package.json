@@ -1,0 +1,13 @@
+{
+  "name": "jubensha-o2o-mvp",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev:frontend": "npm --prefix apps/frontend run dev:h5",
+    "dev:backend": "npm --prefix apps/backend run dev",
+    "build:frontend": "npm --prefix apps/frontend run build:h5",
+    "build:backend": "npm --prefix apps/backend run build",
+    "test:backend": "npm --prefix apps/backend run test",
+    "type-check:frontend": "npm --prefix apps/frontend run type-check"
+  }
+}
