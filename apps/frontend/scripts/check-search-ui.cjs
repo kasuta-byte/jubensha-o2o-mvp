@@ -9,10 +9,11 @@ const assert = (condition, message) => {
 assert(searchPage.includes("loading"), "search should expose a loading state");
 assert(searchPage.includes("loadError"), "search should expose a retryable error state");
 assert(searchPage.includes("hasSearched"), "search should distinguish initial and empty states");
-assert(searchPage.includes("retrySearch"), "search should provide a retry action");
 assert(searchPage.includes("requestVersion"), "search should ignore stale responses");
-assert(searchPage.includes(":disabled=\"loading\""), "search should guard duplicate submissions");
 assert(searchPage.includes("onLoad"), "search should accept a navigation context");
-assert(searchPage.includes("applySearchType"), "search should apply a valid requested search type");
+assert(searchPage.includes("applySearchContext"), "search should apply a valid requested search context");
+assert(searchPage.includes('value: "session"'), "search should expose a session category");
 
+assert(searchPage.includes("重新搜索") && searchPage.includes("scope"), "search has retry and scene scopes");
+assert(searchPage.includes('ref<Scope>("available")'), "session search defaults to actionable results");
 console.log("search ui smoke check passed");

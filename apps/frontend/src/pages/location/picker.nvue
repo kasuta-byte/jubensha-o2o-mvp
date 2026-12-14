@@ -1,0 +1,102 @@
+<template>
+  <view class="page">
+    <view class="toolbar">
+      <text class="hint">移动地图后，点击地点选点</text>
+      <text class="locate" @click="useCurrentLocation">{{ locating ? '正在定位…' : '使用当前位置' }}</text>
+    </view>
+    <map id="store-map" class="map" :latitude="latitude" :longitude="longitude" :scale="16"
+      :markers="markers" @tap="selectPoint" />
+    <view class="footer">
+      <text class="hint">{{ selected ? '已选择位置，请确认文字地址与地图一致' : '请选择位置后确认' }}</text>
+      <text class="note">地图只保存位置，地点名称与文字地址需自行确认填写</text>
+      <view class="actions">
+        <text class="cancel" @click="cancelSelection">取消</text>
+        <text :class="['confirm', !selected || locating ? 'disabled' : '']" @click="confirmLocation">确认位置</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script lang="ts">
+import { locateCurrent, validatePoint } from '@/lib/amap'
+import type { MapPoint } from '@/lib/amap'
+
+export default {
+  data() {
+    return {
+      // This is a viewport only. It must never become a merchant location implicitly.
+      latitude: 39.90923,
+      longitude: 116.397428,
+      selected: null as MapPoint | null,
+      markers: [] as Array<MapPoint & { id: number; width: number; height: number; iconPath: string }>,
+      locating: false,
+      settled: false,
+      channel: null as UniApp.EventChannel | null,
+    }
+  },
+  onLoad(options: Record<string, string>) {
+    this.channel = this.getOpenerEventChannel()
+    if (options.latitude !== undefined && options.longitude !== undefined) {
+      const point = { latitude: Number(options.latitude), longitude: Number(options.longitude) }
+      if (validatePoint(point)) this.setPoint(point)
+    }
+  },
+  onUnload() {
+    this.emitCancellation()
+    this.channel = null
+  },
+  methods: {
+    setPoint(point: MapPoint) {
+      if (this.settled || !validatePoint(point)) return
+      this.selected = { latitude: point.latitude, longitude: point.longitude }
+      this.latitude = point.latitude
+      this.longitude = point.longitude
+      // A built-in static asset keeps the native map independent of network images.
+      this.markers = [{ ...this.selected, id: 1, width: 28, height: 28, iconPath: '/static/logo.png' }]
+    },
+    selectPoint(event: { detail?: MapPoint }) {
+      if (validatePoint(event.detail)) this.setPoint(event.detail)
+    },
+    async useCurrentLocation() {
+      if (this.locating || this.settled) return
+      this.locating = true
+      try {
+        const point = await locateCurrent()
+        if (!this.settled) this.setPoint(point)
+      } catch (error) {
+        if (!this.settled) uni.showToast({ title: error instanceof Error ? error.message : '定位失败，请重试', icon: 'none' })
+      } finally { this.locating = false }
+    },
+    confirmLocation() {
+      if (!validatePoint(this.selected) || this.locating || this.settled) return
+      if (!this.channel) { uni.showToast({ title: '选点通信不可用，请返回重试', icon: 'none' }); return }
+      this.settled = true
+      this.channel.emit('amap:confirm', { latitude: this.selected.latitude, longitude: this.selected.longitude })
+      uni.navigateBack()
+    },
+    emitCancellation() {
+      if (this.settled) return
+      this.settled = true
+      this.channel?.emit('amap:cancel')
+    },
+    cancelSelection() {
+      this.emitCancellation()
+      uni.navigateBack()
+    },
+  },
+}
+</script>
+
+<style>
+.page { flex: 1; background-color: #f7f7f5; }
+.toolbar { padding: 18px; background-color: #ffffff; }
+.hint { font-size: 14px; color: #333333; }
+.locate { font-size: 15px; color: #287867; margin-top: 12px; padding: 6px; }
+.map { flex: 1; width: 750rpx; }
+.footer { padding: 20px; padding-bottom: 36px; background-color: #ffffff; }
+.note { font-size: 12px; color: #777777; margin-top: 8px; }
+.actions { flex-direction: row; margin-top: 18px; }
+.cancel { flex: 1; font-size: 16px; color: #555555; padding: 14px; text-align: center; }
+.confirm { flex: 2; font-size: 16px; color: #ffffff; background-color: #287867; padding: 14px; border-radius: 12px; text-align: center; }
+.disabled { background-color: #b7c9c5; }
+</style>

@@ -1,11 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+test("guest discovery projects public fields without unlocking authenticated APIs", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const app = await buildApp();
+  try {
+    const page = await app.inject({ method: "GET", url: "/api/discovery?type=store" });
+    assert.equal(page.statusCode, 200);
+    const rows = page.json();
+    assert.ok(rows.length > 0);
+    assert.deepEqual(Object.keys(rows[0]).sort(), ["city", "id", "subtitle", "title", "type"]);
+    assert.equal((await app.inject({ method: "GET", url: "/api/discovery?type=dm" })).statusCode, 400);
+    assert.equal((await app.inject({ method: "GET", url: "/api/home" })).statusCode, 401);
+    assert.equal((await app.inject({ method: "GET", url: "/api/community/posts" })).statusCode, 401);
+  } finally {
+    await app.close();
+  }
+});
+
+test("different concurrent guest queries share the same short-lived catalog read", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const { InMemoryStateStore } = await import("../src/store.js");
+  class CountedStore extends InMemoryStateStore {
+    reads = 0;
+    async load() {
+      this.reads++;
+      return super.load();
+    }
+  }
+  const store = new CountedStore();
+  const app = await buildApp(store);
+  try {
+    const reads = store.reads;
+    const responses = await Promise.all([
+      app.inject({ url: "/api/discovery?type=store" }),
+      app.inject({ url: "/api/discovery?type=script&keyword=mirror" }),
+      app.inject({ url: "/api/discovery?type=session" })
+    ]);
+    assert.ok(responses.every(response => response.statusCode === 200));
+    assert.equal(store.reads - reads, 1);
+  } finally {
+    await app.close();
+  }
+});
+
 process.env.USE_PRISMA = "false";
 
 test("realtime routes issue connection and authorized subscription tokens", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const connection = await app.inject({ method: "GET", url: "/api/realtime/token?userId=user-aurora" });
   assert.equal(connection.statusCode, 200, connection.body);
@@ -13,7 +56,7 @@ test("realtime routes issue connection and authorized subscription tokens", asyn
 
   const subscription = await app.inject({
     method: "GET",
-    url: "/api/realtime/subscription-token?userId=user-aurora&channel=car:session-mirror-car-1"
+    url: "/api/realtime/subscription-token?userId=user-merchant&channel=car:session-mirror-car-1"
   });
   assert.equal(subscription.statusCode, 200, subscription.body);
   assert.ok(JSON.parse(subscription.body).token);
@@ -29,7 +72,7 @@ test("realtime routes issue connection and authorized subscription tokens", asyn
 
 test("community API creates a post and toggles a favorite", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const created = await app.inject({
     method: "POST",
@@ -59,9 +102,54 @@ test("community API creates a post and toggles a favorite", async () => {
   await app.close();
 });
 
+test("profile API updates private preferences and filters public data", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const app = await buildApp(undefined, { demoAuth: true });
+
+  const updated = await app.inject({
+    method: "PATCH",
+    url: "/api/profile",
+    payload: {
+      userId: "user-aurora",
+      nickname: "Aurora 新名字",
+      signature: "偏爱高共鸣情感本",
+      preferredEmotions: ["高共鸣"],
+      publicProfileEnabled: true,
+      notificationPreferences: { community: false }
+    }
+  });
+  assert.equal(updated.statusCode, 200, updated.body);
+  assert.equal(JSON.parse(updated.body).signature, "偏爱高共鸣情感本");
+
+  const publicProfile = await app.inject({ method: "GET", url: "/api/users/user-aurora/public-profile" });
+  assert.equal(publicProfile.statusCode, 200, publicProfile.body);
+  const body = JSON.parse(publicProfile.body) as Record<string, unknown>;
+  assert.equal(body.nickname, "Aurora 新名字");
+  assert.equal("phone" in body, false);
+  assert.equal("orders" in body, false);
+
+  await app.close();
+});
+
+test("friends API supports request, acceptance and friend-only direct chat", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const app = await buildApp(undefined, { demoAuth: true });
+  const request = await app.inject({ method: "POST", url: "/api/friends/requests", payload: { requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约本", source: "profile" } });
+  assert.equal(request.statusCode, 200, request.body);
+  const requestId = JSON.parse(request.body).id as string;
+  const accepted = await app.inject({ method: "POST", url: `/api/friends/requests/${requestId}/accept`, payload: { userId: "user-caden" } });
+  assert.equal(accepted.statusCode, 200, accepted.body);
+  const chat = await app.inject({ method: "POST", url: "/api/direct-chats", payload: { userId: "user-aurora", targetUserId: "user-caden" } });
+  assert.equal(chat.statusCode, 200, chat.body);
+  const chatId = JSON.parse(chat.body).id as string;
+  const message = await app.inject({ method: "POST", url: `/api/direct-chats/${chatId}/messages`, payload: { userId: "user-aurora", content: "下次一起玩" } });
+  assert.equal(message.statusCode, 200, message.body);
+  await app.close();
+});
+
 test("api returns business errors as 400 while testing merchant published session flow", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const post = async (url: string, payload: unknown) => app.inject({ method: "POST", url, payload });
 
@@ -108,7 +196,7 @@ test("api returns business errors as 400 while testing merchant published sessio
 
 test("api lists sessions by type query for homepage direct entry sections", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const publishedGrab = await app.inject({
     method: "POST",
@@ -133,8 +221,9 @@ test("api lists sessions by type query for homepage direct entry sections", asyn
   });
   assert.equal(publishedGrab.statusCode, 200);
 
-  const grabResponse = await app.inject({ method: "GET", url: "/api/sessions?type=grab&sort=popularity&direction=desc" });
-  const carpoolResponse = await app.inject({ method: "GET", url: "/api/sessions?type=carpool&sort=popularity&direction=desc" });
+  const nowIso = encodeURIComponent("2026-07-11T12:00:00+08:00");
+  const grabResponse = await app.inject({ method: "GET", url: `/api/sessions?type=grab&sort=popularity&direction=desc&nowIso=${nowIso}` });
+  const carpoolResponse = await app.inject({ method: "GET", url: `/api/sessions?type=carpool&sort=popularity&direction=desc&nowIso=${nowIso}` });
 
   assert.equal(grabResponse.statusCode, 200);
   assert.equal(carpoolResponse.statusCode, 200);
@@ -150,9 +239,27 @@ test("api lists sessions by type query for homepage direct entry sections", asyn
   await app.close();
 });
 
+test("api lists a searchable paginated script catalog", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const app = await buildApp(undefined, { demoAuth: true });
+
+  const response = await app.inject({ method: "GET", url: "/api/scripts?keyword=%E9%98%BF%E4%BE%9D%E8%BE%BE&type=%E6%83%85%E6%84%9F&page=1&pageSize=6" });
+
+  assert.equal(response.statusCode, 200, response.body);
+  const payload = JSON.parse(response.body) as { total: number; items: Array<{ title: string }> };
+  assert.equal(payload.total, 1);
+  assert.equal(payload.items[0].title, "阿依达");
+
+  const cover = await app.inject({ method: "GET", url: "/uploads/script-covers/363597345570653114.jpg" });
+  assert.equal(cover.statusCode, 200);
+  assert.match(cover.headers["content-type"] ?? "", /image\/jpeg/);
+
+  await app.close();
+});
+
 test("merchant creates script and player can update one review rating", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const created = await app.inject({
     method: "POST",
@@ -219,7 +326,7 @@ test("merchant creates script and player can update one review rating", async ()
 
 test("api enforces car leader invitations before allowing a second player into the car", async () => {
   const { buildApp } = await import("../src/app.js");
-  const app = await buildApp();
+  const app = await buildApp(undefined, { demoAuth: true });
 
   const sessionResponse = await app.inject({ method: "GET", url: "/api/sessions/session-mirror?nowIso=2026-07-10T11:05:00%2B08:00" });
   assert.equal(sessionResponse.statusCode, 200, sessionResponse.body);
@@ -264,6 +371,12 @@ test("api enforces car leader invitations before allowing a second player into t
   assert.equal(blocked.statusCode, 400, blocked.body);
   assert.match(JSON.parse(blocked.body).message, /leader/);
 
+  const friendRequest = await app.inject({ method: "POST", url: "/api/friends/requests", payload: { requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约本", source: "profile" } });
+  assert.equal(friendRequest.statusCode, 200, friendRequest.body);
+  const friendRequestId = JSON.parse(friendRequest.body).id as string;
+  const friendAccepted = await app.inject({ method: "POST", url: `/api/friends/requests/${friendRequestId}/accept`, payload: { userId: "user-caden" } });
+  assert.equal(friendAccepted.statusCode, 200, friendAccepted.body);
+
   const invitationResponse = await app.inject({
     method: "POST",
     url: `/api/car-groups/${firstCar.id}/invitations`,
@@ -292,5 +405,36 @@ test("api enforces car leader invitations before allowing a second player into t
   });
   assert.equal(joined.statusCode, 200, joined.body);
 
+  await app.close();
+});
+
+test("read-only GET routes do not persist the entire runtime state", async () => {
+  const { buildApp } = await import("../src/app.js");
+  const { createSeedState } = await import("../src/seed.js");
+  const seed = createSeedState();
+  let loadCount = 0;
+  let saveCount = 0;
+  const store = {
+    async load() {
+      loadCount += 1;
+      return structuredClone(seed);
+    },
+    async save() {
+      saveCount += 1;
+    },
+    async close() {}
+  };
+  const app = await buildApp(store, { demoAuth: true });
+
+  const responses = await Promise.all([
+    app.inject({ method: "GET", url: "/api/home" }),
+    app.inject({ method: "GET", url: "/api/sessions?type=grab" }),
+    app.inject({ method: "GET", url: "/api/community/posts?channel=local&city=%E5%B9%BF%E5%B7%9E" }),
+    app.inject({ method: "GET", url: "/api/me/user-aurora" })
+  ]);
+
+  assert.ok(responses.every((response) => response.statusCode === 200));
+  assert.equal(loadCount, responses.length);
+  assert.equal(saveCount, 0);
   await app.close();
 });

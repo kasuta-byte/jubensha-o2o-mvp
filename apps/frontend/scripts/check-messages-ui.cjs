@@ -32,6 +32,10 @@ assert(messagesPage.includes("scheduleRealtimeRefresh"), "message center should 
 assert(messagesPage.includes("realtimeRefreshTimer"), "message center should track a pending realtime refresh");
 assert(messagesPage.includes("messageLoadPromise"), "message center should share concurrent loading work");
 assert(messagesPage.includes("goCommunityPost"), "community activity should open its post");
+assert(messagesPage.includes("friendRequests"), "message center should list friend requests");
+assert(messagesPage.includes("acceptFriend"), "message center should accept friend requests");
+assert(messagesPage.includes("rejectFriend"), "message center should reject friend requests");
+assert(messagesPage.includes("directChats"), "message center should list direct chats");
 assert(messagesPage.includes("message-empty-guide"), "message center should guide an empty inbox to sessions");
 assert(messagesPage.includes("goHome"), "empty inbox guide should open the home session list");
 assert(chatPage.includes("markChatRead"), "opening a chat should mark it read");

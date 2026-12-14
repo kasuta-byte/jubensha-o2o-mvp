@@ -1,5 +1,53 @@
 export type AccountRole = "player" | "merchant" | "dm";
-export type SearchType = "grab" | "carpool" | "script" | "store" | "dm";
+export type DmSlot = "noon" | "evening";
+
+export interface DmScriptConfig {
+  id: string;
+  merchantId: string;
+  scriptId: string;
+  durationMinutes: number;
+  roles: Array<{ id: string; name: string; summary: string }>;
+  capabilities: Array<{ dmId: string; roleIds: string[] }>;
+}
+
+export interface DmMonthlyPlan {
+  id: string;
+  dmId: string;
+  month: string;
+  maxBookings: number;
+  days: Array<{ date: string; slots: DmSlot[] }>;
+}
+
+export interface DmBooking {
+  id: string;
+  dmId: string;
+  carGroupId: string;
+  orderId: string;
+  dmRoleId: string;
+  roleName: string;
+  roleSummary: string;
+  startsAt: string;
+  endsAt: string;
+  status: "held" | "confirmed" | "released";
+  expiresAt?: string;
+}
+
+export interface DmAvailabilityOptions {
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  candidates: Array<{
+    dmId: string;
+    name: string;
+    avatar: string;
+    roles: DmScriptConfig["roles"];
+    available: boolean;
+    reason?: string;
+    monthlyUsed: number;
+    maxBookings: number;
+  }>;
+}
+export type SearchType = "grab" | "carpool" | "session" | "script" | "store" | "dm";
 export type SessionType = "grab" | "carpool";
 export type SessionStatus =
   | "draft"
@@ -21,6 +69,8 @@ export type OrderStatus =
   | "refund_pending"
   | "refunded"
   | "completed";
+export type FriendRequestStatus = "pending" | "accepted" | "rejected" | "deleted";
+export type FriendRequestSource = "profile" | "community" | "same_session";
 
 export interface UserProfile {
   id: string;
@@ -30,6 +80,19 @@ export interface UserProfile {
   nickname: string;
   level: number;
   city: string;
+  avatarUrl?: string;
+  gender?: "female" | "male" | "other";
+  birthday?: string;
+  backgroundImageUrl?: string;
+  signature?: string;
+  publicProfileEnabled?: boolean;
+  preferredScriptTypes?: string[];
+  preferredEmotions?: string[];
+  preferredArea?: string;
+  maxDistanceKm?: number;
+  acceptLastMinuteCarpool?: boolean;
+  preferVipSessions?: boolean;
+  notificationPreferences?: Record<string, boolean>;
   badges: string[];
   roles: AccountRole[];
   activeRole: AccountRole;
@@ -38,12 +101,55 @@ export interface UserProfile {
   merchantVipStoreIds: string[];
 }
 
+export interface FriendRequest {
+  id: string;
+  requesterUserId: string;
+  recipientUserId: string;
+  reason: string;
+  source: FriendRequestSource;
+  status: FriendRequestStatus;
+  createdAt: string;
+  handledAt?: string;
+}
+
+export interface Friendship {
+  id: string;
+  userAId: string;
+  userBId: string;
+  createdAt: string;
+  deletedAt?: string;
+}
+
+export interface UserBlock {
+  id: string;
+  blockerUserId: string;
+  blockedUserId: string;
+  createdAt: string;
+}
+
+export interface DirectMessage {
+  id: string;
+  chatId: string;
+  senderUserId: string;
+  content: string;
+  sentAt: string;
+}
+
+export interface DirectChat {
+  id: string;
+  userIds: [string, string];
+  createdAt: string;
+  updatedAt: string;
+  messages: DirectMessage[];
+}
+
 export interface Review {
   id: string;
   userId: string;
   nickname: string;
   rating: number;
   excerpt: string;
+  spoilerLevel?: CommunitySpoilerLevel;
 }
 
 export interface Merchant {
@@ -62,12 +168,17 @@ export interface Store {
   averagePrice: number;
   address: string;
   city: string;
+  /** GCJ-02 coordinates; absent until the merchant sets a location. */
+  latitude?: number;
+  longitude?: number;
   phone: string;
   openHours: string;
   popularity: number;
   distanceKm: number;
   hotComment: string;
   reviews: Review[];
+  noonStartsAt?: string;
+  eveningStartsAt?: string;
 }
 
 export interface DmProfile {
@@ -90,8 +201,19 @@ export interface DmProfile {
   reviews: Review[];
 }
 
+export interface ScriptMetadata {
+  author?: string;
+  releaseFormat?: string;
+  tags?: string[];
+  difficulty?: string[];
+  audience?: string[];
+  durationMinutes?: { min: number; max: number };
+}
+
 export interface Script {
   id: string;
+  storeId?: string;
+  metadata?: ScriptMetadata;
   title: string;
   cover: string;
   type: string;
@@ -110,6 +232,26 @@ export interface Script {
   }>;
   relationshipMap: string;
   reviews: Review[];
+}
+
+export interface ScriptCatalogItem {
+  id: string;
+  metadata?: ScriptMetadata;
+  title: string;
+  cover: string;
+  type: string;
+  subType: string;
+  publisher: string;
+  rating: number;
+  intro: string;
+}
+
+export interface ScriptCatalogResponse {
+  items: ScriptCatalogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
 }
 
 export interface SessionRole {
@@ -132,6 +274,9 @@ export interface CarGroup {
   carNumber: number;
   capacity: number;
   leaderUserId?: string;
+  accessMode?: "public" | "friends_first";
+  dropScope?: "public" | "targeted";
+  dropRecipientIds?: string[];
   status: CarGroupStatus;
   grabEndsAt: string;
   carpoolEndsAt: string;
@@ -139,11 +284,12 @@ export interface CarGroup {
   roles: CarGroupRole[];
 }
 
-export interface CarGroupView extends CarGroup {
+export interface CarGroupView extends Omit<CarGroup, "dropRecipientIds"> {
   remainingSeats: number;
   availableRoleCount: number;
   currentUserCanEnter?: boolean;
   currentUserInvitationStatus?: InvitationStatus;
+  dmBooking?: DmBooking & { dmName: string };
 }
 
 export interface CarInvitation {
@@ -151,6 +297,7 @@ export interface CarInvitation {
   carGroupId: string;
   inviterUserId: string;
   inviteeUserId: string;
+  roleId?: string;
   status: InvitationStatus;
   orderId?: string;
   reservedAt: string;
@@ -165,7 +312,12 @@ export interface Session {
   merchantId: string;
   scriptId: string;
   storeId: string;
-  dmId: string;
+  dmId?: string;
+  dmSelectionMode?: "fixed" | "leader";
+  dmCandidateIds?: string[];
+  durationMinutes?: number;
+  slot?: DmSlot;
+  endsAt?: string;
   title: string;
   startsAt: string;
   location: string;
@@ -194,9 +346,13 @@ export interface PublishSessionInput {
   type?: SessionType;
   scriptId: string;
   storeId: string;
-  dmId: string;
+  dmId?: string;
+  dmSelectionMode?: "fixed" | "leader";
+  date?: string;
+  slot?: DmSlot;
+  dmCandidateIds?: string[];
   title?: string;
-  startsAt: string;
+  startsAt?: string;
   price: number;
   vipEnabled: boolean;
   vipWindowStartsAt?: string;
@@ -213,6 +369,8 @@ export interface PublishSessionInput {
 
 export interface CreateScriptInput {
   operatorUserId: string;
+  storeId?: string;
+  metadata?: ScriptMetadata;
   title: string;
   cover?: string;
   type: string;
@@ -233,6 +391,7 @@ export interface RateScriptInput {
   userId: string;
   rating: number;
   excerpt: string;
+  spoilerLevel?: CommunitySpoilerLevel;
 }
 
 export interface MerchantVip {
@@ -249,7 +408,7 @@ export interface SessionReminder {
   id: string;
   sessionId: string;
   userId: string;
-  kind: "vip" | "public";
+  kind: "vip" | "public" | "drop";
   createdAt: string;
 }
 
@@ -283,6 +442,8 @@ export interface LockRoleInput {
   userId: string;
   roleId: string;
   nowIso?: string;
+  dmId?: string;
+  dmRoleId?: string;
 }
 
 export interface ChatMessage {
@@ -307,6 +468,7 @@ export interface ChatMemberIdentity {
 export interface ChatThread {
   id: string;
   sessionId: string;
+  carGroupId?: string;
   title: string;
   memberIdentities: ChatMemberIdentity[];
   messages: ChatMessage[];
@@ -315,7 +477,15 @@ export interface ChatThread {
 export type CommunityChannel = "local" | "script";
 export type CommunitySpoilerLevel = "no_spoiler" | "spoiler";
 
+export interface CommunityLocation {
+  latitude: number;
+  longitude: number;
+  name: string;
+  address?: string;
+}
+
 export interface CommunityPost {
+  location?: CommunityLocation;
   id: string;
   authorUserId: string;
   channel: CommunityChannel;
@@ -326,6 +496,7 @@ export interface CommunityPost {
   city: string;
   spoilerLevel: CommunitySpoilerLevel;
   sessionId?: string;
+  scriptId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -371,6 +542,7 @@ export interface CommunityActivity {
 }
 
 export interface CommunityPostInput {
+  location?: CommunityLocation;
   authorUserId: string;
   channel: CommunityChannel;
   title: string;
@@ -380,9 +552,12 @@ export interface CommunityPostInput {
   city: string;
   spoilerLevel: CommunitySpoilerLevel;
   sessionId?: string;
+  scriptId?: string;
 }
 
 export interface CommunityPostView {
+  location?: CommunityLocation;
+  distanceMeters?: number;
   id: string;
   author: Pick<UserProfile, "id" | "nickname" | "level" | "badges" | "roles" | "activeRole">;
   channel: CommunityChannel;
@@ -393,7 +568,8 @@ export interface CommunityPostView {
   city: string;
   spoilerLevel: CommunitySpoilerLevel;
   sessionId?: string;
-  session?: Pick<Session, "id" | "title" | "startsAt" | "status" | "city">;
+  scriptId?: string;
+  session?: Pick<SessionView, "id" | "title" | "startsAt" | "status" | "city">;
   createdAt: string;
   updatedAt: string;
   commentsCount: number;
@@ -415,8 +591,8 @@ export interface AiChatEntry {
   prompt: string;
 }
 
-export interface SessionView extends Session {
-  status: SessionStatus;
+export interface SessionView extends Omit<Session, "status"> {
+  status: SessionStatus | "registration_closed";
   remainingSeats: number;
   availableRoleCount: number;
   isVipOnlyNow: boolean;
@@ -424,10 +600,29 @@ export interface SessionView extends Session {
   carGroups: CarGroupView[];
 }
 
+export interface StoreMembershipLevel {
+  id: string;
+  storeId: string;
+  name: string;
+  benefits: string;
+  vipEarlyAccess: boolean;
+}
+
+export interface StoreMembership {
+  storeId: string;
+  userId: string;
+  levelId: string | null;
+}
+
 export interface RuntimeState {
+  dmScriptConfigs: DmScriptConfig[];
+  dmMonthlyPlans: DmMonthlyPlan[];
+  dmBookings: DmBooking[];
   users: UserProfile[];
   merchants: Merchant[];
   merchantVips: MerchantVip[];
+  storeMembershipLevels: StoreMembershipLevel[];
+  storeMemberships: StoreMembership[];
   sessionWhitelists: SessionWhitelist[];
   reminders: SessionReminder[];
   scripts: Script[];
@@ -446,4 +641,8 @@ export interface RuntimeState {
   communityReports: CommunityReport[];
   communityActivities: CommunityActivity[];
   aiEntries: AiChatEntry[];
+  friendRequests: FriendRequest[];
+  friendships: Friendship[];
+  userBlocks: UserBlock[];
+  directChats: DirectChat[];
 }

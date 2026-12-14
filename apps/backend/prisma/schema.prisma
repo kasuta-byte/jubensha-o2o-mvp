@@ -92,6 +92,19 @@ model User {
   nickname            String
   level               Int
   city                String
+  avatarUrl           String?
+  gender              String?
+  birthday            String?
+  backgroundImageUrl  String?
+  signature           String             @default("")
+  publicProfileEnabled Boolean           @default(true)
+  preferredScriptTypes String[]         @default([])
+  preferredEmotions   String[]           @default([])
+  preferredArea       String?
+  maxDistanceKm       Int?
+  acceptLastMinuteCarpool Boolean        @default(true)
+  preferVipSessions   Boolean            @default(false)
+  notificationPreferences Json           @default("{}")
   badges              String[]
   roles               AccountRole[]
   activeRole          AccountRole
@@ -102,6 +115,7 @@ model User {
   updatedAt           DateTime     @updatedAt
 
   orders    Order[]
+  storeMemberships StoreMembership[]
   locks     RoleLock[]
   reminders SessionReminder[]
   sentCarInvitations     CarInvitation[] @relation("CarInvitationInviter")
@@ -125,6 +139,7 @@ model Merchant {
   stores   Store[]
   sessions Session[]
   vips     MerchantVip[]
+  dmScriptConfigs DmScriptConfig[]
 }
 
 model MerchantVip {
@@ -147,8 +162,12 @@ model Store {
   averagePrice Int
   address      String
   city         String
+  latitude     Float?
+  longitude    Float?
   phone        String
   openHours    String
+  noonStartsAt String @default("12:00")
+  eveningStartsAt String @default("18:00")
   popularity   Int
   distanceKm   Float
   hotComment   String
@@ -158,10 +177,42 @@ model Store {
 
   merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   sessions Session[]
+  scripts Script[]
+  membershipLevels StoreMembershipLevel[]
+  memberships StoreMembership[]
+}
+
+model StoreMembershipLevel {
+  id             String @id
+  storeId        String
+  name           String
+  benefits       String
+  vipEarlyAccess Boolean @default(false)
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  memberships StoreMembership[]
+
+  @@unique([storeId, id])
+  @@unique([storeId, name])
+}
+
+model StoreMembership {
+  storeId String
+  userId  String
+  levelId String?
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level StoreMembershipLevel? @relation(fields: [storeId, levelId], references: [storeId, id], onDelete: NoAction, onUpdate: Cascade)
+
+  @@id([storeId, userId])
+  @@index([userId])
 }
 
 model Script {
   id              String   @id
+  storeId         String?
+  metadata        Json?
   title           String
   cover           String
   type            String
@@ -179,7 +230,12 @@ model Script {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  store Store? @relation(fields: [storeId], references: [id], onDelete: SetNull)
   sessions Session[]
+  dmConfigs DmScriptConfig[]
+  communityPosts CommunityPost[]
+
+  @@index([storeId])
 }
 
 model DmProfile {
@@ -204,6 +260,9 @@ model DmProfile {
   updatedAt         DateTime @updatedAt
 
   sessions Session[]
+  capabilities DmCapability[]
+  monthlyPlans DmMonthlyPlan[]
+  bookings DmBooking[]
 }
 
 model Session {
@@ -212,7 +271,12 @@ model Session {
   merchantId           String
   scriptId             String
   storeId              String
-  dmId                 String
+  dmId                 String?
+  dmSelectionMode      String @default("fixed")
+  dmCandidateIds       String[] @default([])
+  durationMinutes      Int?
+  slot                 String?
+  endsAt               DateTime?
   title                String
   startsAt             DateTime
   location             String
@@ -239,18 +303,22 @@ model Session {
   merchant  Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   script    Script             @relation(fields: [scriptId], references: [id], onDelete: Cascade)
   store     Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  dm        DmProfile          @relation(fields: [dmId], references: [id], onDelete: Cascade)
+  dm        DmProfile?          @relation(fields: [dmId], references: [id], onDelete: Cascade)
   roles     SessionRole[]
   locks     RoleLock[]
   orders    Order[]
   whitelist SessionWhitelist[]
   reminders SessionReminder[]
-  chat      ChatThread?
+  chats     ChatThread[]
   carGroups CarGroup[]
   communityPosts CommunityPost[]
 }
 
 model CommunityPost {
+  latitude        Float?
+  longitude       Float?
+  locationName    String?
+  locationAddress String?
   id            String               @id
   authorUserId  String
   channel       CommunityChannel
@@ -261,11 +329,13 @@ model CommunityPost {
   city          String
   spoilerLevel  CommunitySpoilerLevel
   sessionId     String?
+  scriptId      String?
   createdAt     DateTime
   updatedAt     DateTime             @updatedAt
 
   author    User               @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
   session   Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  script    Script?            @relation(fields: [scriptId], references: [id], onDelete: SetNull)
   comments  CommunityComment[]
   likes     CommunityLike[]
   favorites CommunityFavorite[]
@@ -273,6 +343,7 @@ model CommunityPost {
   activities CommunityActivity[]
 
   @@index([channel, city, createdAt])
+  @@index([scriptId])
 }
 
 model CommunityComment {
@@ -346,6 +417,9 @@ model CarGroup {
   carNumber     Int
   capacity      Int
   leaderUserId  String?
+  accessMode    String?
+  dropScope     String?
+  dropRecipientIds String[]   @default([])
   status        CarGroupStatus
   grabEndsAt    DateTime
   carpoolEndsAt DateTime
@@ -356,6 +430,7 @@ model CarGroup {
   roles        CarGroupRole[]
   orders       Order[]
   invitations  CarInvitation[]
+  dmBookings DmBooking[]
 
   @@unique([sessionId, carNumber])
   @@index([sessionId, status])
@@ -448,6 +523,7 @@ model Order {
   user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   lock    RoleLock?
   invitations CarInvitation[]
+  dmBookings DmBooking[]
 
   @@index([sessionId, roleId, status])
   @@index([sessionId, userId, status])
@@ -458,6 +534,7 @@ model CarInvitation {
   carGroupId     String
   inviterUserId  String
   inviteeUserId  String
+  roleId         String?
   status         InvitationStatus
   orderId        String?
   reservedAt     DateTime
@@ -476,12 +553,15 @@ model CarInvitation {
 
 model ChatThread {
   id        String @id
-  sessionId String @unique
+  sessionId String
+  scopeKey  String @default("session")
   title     String
 
   session  Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   members  ChatMember[]
   messages ChatMessage[]
+
+  @@unique([sessionId, scopeKey])
 }
 
 model ChatMember {
@@ -517,4 +597,128 @@ model AiChatEntry {
   orderId   String
   roleName  String
   prompt    String
+}
+
+model FriendRequest {
+  id              String   @id
+  requesterUserId String
+  recipientUserId String
+  reason          String
+  source          String
+  status          String
+  createdAt       DateTime
+  handledAt       DateTime?
+
+  @@index([recipientUserId, status])
+  @@unique([requesterUserId, recipientUserId, status])
+}
+
+model Friendship {
+  id        String   @id
+  userAId   String
+  userBId   String
+  createdAt DateTime
+  deletedAt DateTime?
+
+  @@unique([userAId, userBId])
+}
+
+model UserBlock {
+  id            String   @id
+  blockerUserId String
+  blockedUserId String
+  createdAt     DateTime
+
+  @@unique([blockerUserId, blockedUserId])
+}
+
+model DirectChat {
+  id        String             @id
+  userAId   String
+  userBId   String
+  createdAt DateTime
+  updatedAt DateTime
+  members   DirectChatMember[]
+  messages  DirectMessage[]
+
+  @@unique([userAId, userBId])
+}
+
+model DirectChatMember {
+  id        String     @id @default(cuid())
+  chatId    String
+  userId    String
+  lastReadAt DateTime?
+
+  chat DirectChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, userId])
+}
+
+model DirectMessage {
+  id           String   @id
+  chatId       String
+  senderUserId String
+  content      String
+  sentAt       DateTime
+
+  chat DirectChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+}
+
+model DmScriptConfig {
+  id String @id
+  merchantId String
+  scriptId String
+  durationMinutes Int @default(720)
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  script Script @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  roles DmPerformanceRole[]
+  @@unique([merchantId, scriptId])
+}
+
+model DmPerformanceRole {
+  id String @id
+  configId String
+  name String
+  summary String
+  config DmScriptConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  capabilities DmCapability[]
+  @@unique([configId, name])
+}
+
+model DmCapability {
+  id String @id @default(cuid())
+  dmId String
+  roleId String
+  dm DmProfile @relation(fields: [dmId], references: [id], onDelete: Cascade)
+  role DmPerformanceRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@unique([dmId, roleId])
+}
+
+model DmMonthlyPlan {
+  id String @id
+  dmId String
+  month String
+  maxBookings Int
+  days Json
+  dm DmProfile @relation(fields: [dmId], references: [id], onDelete: Cascade)
+  @@unique([dmId, month])
+}
+
+model DmBooking {
+  id String @id
+  dmId String
+  carGroupId String
+  orderId String
+  dmRoleId String
+  roleName String
+  roleSummary String
+  startsAt DateTime
+  endsAt DateTime
+  status String
+  expiresAt DateTime?
+  dm DmProfile @relation(fields: [dmId], references: [id], onDelete: Cascade)
+  carGroup CarGroup @relation(fields: [carGroupId], references: [id], onDelete: Cascade)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@index([dmId, startsAt, endsAt, status])
 }

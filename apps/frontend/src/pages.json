@@ -3,13 +3,18 @@
     {
       "path": "pages/home/index",
       "style": {
-        "navigationBarTitleText": "剧局即刻"
+        "navigationBarTitleText": "剧局即刻",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
       }
     },
     {
       "path": "pages/community/index",
       "style": {
-        "navigationBarTitleText": "社区"
+        "navigationBarTitleText": "社区",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true,
+        "onReachBottomDistance": 80
       }
     },
     {
@@ -17,6 +22,14 @@
       "style": {
         "navigationBarTitleText": "发布动态"
       }
+    },
+    {
+      "path": "pages/community/city",
+      "style": { "navigationBarTitleText": "切换城市" }
+    },
+    {
+      "path": "pages/community/nearby",
+      "style": { "navigationBarTitleText": "发现附近", "enablePullDownRefresh": true, "onReachBottomDistance": 80 }
     },
     {
       "path": "pages/community/detail",
@@ -33,13 +46,65 @@
     {
       "path": "pages/messages/index",
       "style": {
-        "navigationBarTitleText": "消息"
+        "navigationBarTitleText": "消息",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/friends/index",
+      "style": {
+        "navigationBarTitleText": "我的好友"
+      }
+    },
+    {
+      "path": "pages/friends/invite",
+      "style": {
+        "navigationBarTitleText": "邀请好友进场"
+      }
+    },
+    {
+      "path": "pages/direct-chat/index",
+      "style": {
+        "navigationBarTitleText": "好友私信"
       }
     },
     {
       "path": "pages/profile/index",
       "style": {
-        "navigationBarTitleText": "我的"
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/profile/edit",
+      "style": {
+        "navigationBarTitleText": "编辑资料"
+      }
+    },
+    {
+      "path": "pages/profile/activity",
+      "style": {
+        "navigationBarTitleText": "我的动态"
+      }
+    },
+    {
+      "path": "pages/profile/preferences",
+      "style": {
+        "navigationBarTitleText": "组局偏好"
+      }
+    },
+    {
+      "path": "pages/profile/settings",
+      "style": {
+        "navigationBarTitleText": "设置"
+      }
+    },
+    {
+      "path": "pages/profile/public",
+      "style": {
+        "navigationBarTitleText": "玩家主页"
       }
     },
     {
@@ -49,16 +114,42 @@
       }
     },
     {
+      "path": "pages/script-library/index",
+      "style": {
+        "navigationBarTitleText": "剧本库"
+      }
+    },
+    {
       "path": "pages/login/index",
       "style": {
         "navigationBarTitleText": "登录"
       }
     },
     {
+      "path": "pages/merchant/drop-create",
+      "style": { "navigationBarTitleText": "临时放车" }
+    },
+    {
       "path": "pages/merchant/session-create",
       "style": {
         "navigationBarTitleText": "发布场次"
       }
+    },
+    {
+      "path": "pages/schedule/index",
+      "style": {
+        "navigationBarTitleText": "排班日历"
+      }
+    },
+    {
+      "path": "pages/merchant/dm-settings",
+      "style": {
+        "navigationBarTitleText": "DM 排班与演绎配置"
+      }
+    },
+    {
+      "path": "pages/merchant/memberships",
+      "style": { "navigationBarTitleText": "门店会员" }
     },
     {
       "path": "pages/merchant/script-create",
@@ -71,6 +162,10 @@
       "style": {
         "navigationBarTitleText": "详情"
       }
+    },
+    {
+      "path": "pages/order/guides",
+      "style": { "navigationBarTitleText": "打本准备" }
     },
     {
       "path": "pages/order/index",
@@ -89,13 +184,22 @@
       "style": {
         "navigationBarTitleText": "场次群聊"
       }
+    },
+    {
+      "path": "pages/location/picker",
+      "style": {
+        "navigationBarTitleText": "选择地点",
+        "app-plus": {
+          "bounce": "none"
+        }
+      }
     }
   ],
   "tabBar": {
-    "color": "#6d6d72",
-    "selectedColor": "#742d1d",
-    "backgroundColor": "#fff8ef",
-    "borderStyle": "black",
+    "color": "#68646d",
+    "selectedColor": "#b94e60",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/home/index",
@@ -118,7 +222,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "剧局即刻",
-    "navigationBarBackgroundColor": "#f8f1e7",
-    "backgroundColor": "#f8f1e7"
+    "navigationBarBackgroundColor": "#f7f6f3",
+    "backgroundColor": "#f7f6f3"
   }
 }

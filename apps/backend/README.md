@@ -42,13 +42,19 @@ port: 5432
 npm --prefix apps/backend run prisma:generate
 ```
 
-4. Push the schema:
+4. For a new, empty database, push the schema:
 
 ```powershell
 npm --prefix apps/backend run db:push
 ```
 
-5. Seed initial data:
+Apply the DM constraints that Prisma cannot express (run once, from `apps/backend`):
+
+```powershell
+npx prisma db execute --file prisma/dm-booking-constraints.sql --schema prisma/schema.prisma
+```
+
+5. Seed initial data only when intentionally initializing an empty database:
 
 ```powershell
 npm --prefix apps/backend run db:seed
@@ -61,6 +67,30 @@ npm --prefix apps/backend run dev
 ```
 
 With `USE_PRISMA=true`, role locks, orders, payments, reminders, chat membership, and messages are persisted through PostgreSQL.
+
+## Upgrading an Existing Database for DM Scheduling
+
+Back up the existing database, stop backend writers, and run this additive script once from `apps/backend`:
+
+```powershell
+npx prisma db execute --file prisma/migrations/20261014_dm_scheduling/migration.sql --schema prisma/schema.prisma
+npm run prisma:generate
+npm run prisma:validate
+```
+
+The upgrade script includes the custom DM constraints; do not apply `dm-booking-constraints.sql` again afterward. Existing sessions retain fixed DM assignments. New sessions use merchant-configured roles, monthly plans and per-car DM selection. Do not run the seed command to upgrade or restart an existing database.
+
+This repository has no complete baseline migration history. The incremental script was applied directly to the existing local database; `prisma migrate deploy` is not an initialization procedure for this checkout. See [the implementation handoff](../../docs/dm-scheduling-handoff-2026-10-14.md) for the verified database backup and checks.
+
+## DM Verification
+
+```powershell
+npm --prefix apps/backend test
+npm --prefix apps/backend run build
+npm --prefix apps/backend run test:dm-persistence
+```
+
+`test:dm-persistence` uses a uniquely named temporary PostgreSQL schema, tests two concurrent clients and database overlap constraints, then removes that schema. It preserves the application's public tables. The older `test:prisma-store` suite remains outside the default test command because it seeds its configured database.
 
 ## Current Local Services
 

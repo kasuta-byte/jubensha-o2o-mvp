@@ -1,4 +1,7 @@
 import type { CarGroup, RuntimeState } from "./types.js";
+import { qianDaoScripts } from "./qian-dao-scripts.js";
+
+const removedAiScriptIds = new Set(["script-mirror", "script-ash"]);
 
 function createSeedCarGroups(state: RuntimeState): CarGroup[] {
   return state.sessions.map((session) => ({
@@ -19,8 +22,14 @@ function createSeedCarGroups(state: RuntimeState): CarGroup[] {
   }));
 }
 
-export function createSeedState(): RuntimeState {
+export function createSeedState(options: { includeAiExamples?: boolean } = {}): RuntimeState {
+  const includeAiExamples = options.includeAiExamples ?? true;
   const state: RuntimeState = {
+    dmScriptConfigs: [],
+    dmMonthlyPlans: [],
+    dmBookings: [],
+    storeMembershipLevels: [],
+    storeMemberships: [],
     users: [
       {
         id: "user-aurora",
@@ -109,7 +118,7 @@ export function createSeedState(): RuntimeState {
         sessionId: "session-mirror",
         userId: "user-nova"
       }
-    ],
+    ].filter((entry) => includeAiExamples || (!entry.sessionId.startsWith("session-mirror") && !entry.sessionId.startsWith("session-ash"))),
     reminders: [],
     scripts: [
       {
@@ -156,8 +165,9 @@ export function createSeedState(): RuntimeState {
         ],
         relationshipMap: "陈雾追查旧案而来，洛砚与晏共享一段被抹掉的记忆。",
         reviews: [{ id: "review-s3", userId: "user-caden", nickname: "Caden", rating: 5, excerpt: "线索回收干净。" }]
-      }
-    ],
+      },
+      ...qianDaoScripts
+    ].filter((script) => includeAiExamples || !removedAiScriptIds.has(script.id)),
     stores: [
       {
         id: "store-mist",
@@ -198,7 +208,7 @@ export function createSeedState(): RuntimeState {
         reviews: [{ id: "review-dm1", userId: "user-aurora", nickname: "Aurora", rating: 5, excerpt: "控场非常稳。" }]
       }
     ],
-    sessions: [
+    sessions: ([
       {
         id: "session-mirror",
         type: "grab",
@@ -264,7 +274,7 @@ export function createSeedState(): RuntimeState {
           { id: "role-yan", name: "晏", summary: "掌握塔楼钥匙的继承人" }
         ]
       }
-    ],
+    ] as RuntimeState["sessions"]).filter((session) => includeAiExamples || !removedAiScriptIds.has(session.scriptId)),
     carGroups: [],
     invitations: [],
     locks: [],
@@ -305,6 +315,10 @@ export function createSeedState(): RuntimeState {
     communityReports: [],
     communityActivities: [],
     aiEntries: []
+    ,friendRequests: [],
+    friendships: [],
+    userBlocks: [],
+    directChats: []
   };
 
   state.carGroups = createSeedCarGroups(state);
