@@ -28,5 +28,7 @@ assert(detailPage.includes("给这个剧本评分"), "script detail should expos
 assert(detailPage.includes("submitScriptReview"), "script detail should submit script reviews");
 assert(apiFile.includes("createMerchantScript"), "api client should expose createMerchantScript");
 assert(apiFile.includes("rateScript"), "api client should expose rateScript");
+assert(detailPage.includes("ratingStars"), "script detail should render rating as star symbols");
+assert(homePage.includes("ratingStars"), "home rating displays should render star symbols");
 
 console.log("script library ui smoke check passed");

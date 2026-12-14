@@ -8,8 +8,8 @@ const create = read("src/pages/community/create.vue");
 
 if (!/同城组局/.test(index)) throw new Error("community feed channel missing");
 if (!/剧本讨论/.test(index)) throw new Error("community script channel missing");
-if (!/refresher-enabled/.test(index)) throw new Error("community refresh missing");
-if (!/@scrolltolower/.test(index) || !/loadMore/.test(index)) throw new Error("community pagination missing");
+if (!/onPullDownRefresh\(refreshFeed\)/.test(index)) throw new Error("community page refresh missing");
+if (!/onReachBottom\(loadMore\)/.test(index)) throw new Error("community page pagination missing");
 if (!/retryLoad/.test(index)) throw new Error("community retry missing");
 if (!/^\s*loadError\.value = "";\s*$/m.test(index)) throw new Error("community retry state reset missing");
 if (!/keyword/.test(index) || !/clearKeyword/.test(index)) throw new Error("community keyword search missing");
@@ -23,10 +23,12 @@ if (!/restoreDraft/.test(create) || !/clearDraft/.test(create)) throw new Error(
 if (!/watch\(/.test(create)) throw new Error("community draft should save form changes");
 if (!/draftRecoveryNotice/.test(create) || !/notifyDraftRecovery/.test(create)) throw new Error("community publish errors should confirm draft preservation");
 if (!/draft-recovery-notice/.test(create)) throw new Error("community publish form should show draft preservation feedback");
+if (!/:(?::v-)?deep\(\.uni-input-input\)/.test(create) || !/min-height:\s*72rpx/.test(create)) throw new Error("community publish inputs must give H5 native inputs a usable height");
 if (!/toggleLike/.test(detail)) throw new Error("community detail interactions missing");
 if (!/exploreTopic/.test(detail)) throw new Error("community post topics should open topic discovery");
 if (!/@click="exploreTopic\(topic\)"/.test(detail)) throw new Error("community topic chips should be interactive");
 if (!/sendingComment/.test(detail)) throw new Error("community comment guard missing");
 if (!/favorites/.test(read("src/pages/community/favorites.vue"))) throw new Error("community favorites page missing");
+if (!/pages\/profile\/public/.test(detail)) throw new Error("community author should link to public profile");
 
 console.log("community ui smoke check passed");

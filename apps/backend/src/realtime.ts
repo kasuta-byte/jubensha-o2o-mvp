@@ -49,7 +49,7 @@ export async function createConnectionToken(userId: string) {
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("2h")
+    .setExpirationTime("5m")
     .sign(secretKey());
 }
 
@@ -57,7 +57,7 @@ export async function createSubscriptionToken(userId: string, channel: RealtimeC
   return new SignJWT({ sub: userId, channel })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("2h")
+    .setExpirationTime("5m")
     .sign(secretKey());
 }
 

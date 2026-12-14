@@ -1,12 +1,16 @@
 import type { AccountRole } from "../types";
 
 export function formatTime(iso: string) {
-  const date = new Date(iso);
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const hours = `${date.getHours()}`.padStart(2, "0");
-  const minutes = `${date.getMinutes()}`.padStart(2, "0");
-  return `${month}-${day} ${hours}:${minutes}`;
+  // Store schedules use China Standard Time, regardless of the device timezone or Intl support.
+  const timestamp = Date.parse(iso);
+  return Number.isFinite(timestamp) ? new Date(timestamp + 8 * 3600_000).toISOString().slice(5, 16).replace("T", " ") : "";
+}
+
+export function ratingStars(rating?: number, scale: 5 | 10 = 10) {
+  if (!rating || rating <= 0) return "☆☆☆☆☆";
+  const normalized = scale === 5 ? rating : rating / 2;
+  const filled = Math.max(0, Math.min(5, Math.round(normalized)));
+  return `${"★".repeat(filled)}${"☆".repeat(5 - filled)}`;
 }
 
 export function roleLabel(role?: AccountRole | string) {

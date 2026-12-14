@@ -41,6 +41,8 @@
 </template>
 
 <script setup lang="ts">
+import { usePageRecovery } from "../../lib/use-page-recovery";
+usePageRecovery(async () => { await Promise.allSettled([loadChat(), connectRealtime()]); });
 import { onLoad, onUnload } from "@dcloudio/uni-app";
 import { computed, ref } from "vue";
 import { api } from "../../lib/api";
@@ -73,7 +75,6 @@ async function loadChat() {
   loadError.value = "";
   try {
     chat.value = await api.getChat(chatId.value, store.currentUserId);
-    await api.markChatRead(chatId.value, store.currentUserId);
     await store.refreshChats();
   } catch (error) {
     loadError.value = (error as Error).message || "群聊加载失败";
@@ -118,7 +119,8 @@ function retryLoad() {
 
 function goSession() {
   if (!chat.value) return;
-  uni.navigateTo({ url: `/pages/order/index?sessionId=${chat.value.sessionId}` });
+  const car = chat.value.carGroupId ? `&carGroupId=${encodeURIComponent(chat.value.carGroupId)}` : "";
+  uni.navigateTo({ url: `/pages/order/index?sessionId=${encodeURIComponent(chat.value.sessionId)}${car}` });
 }
 
 function formatTime(value: string) {
@@ -126,15 +128,26 @@ function formatTime(value: string) {
   return `${date.getMonth() + 1}月${date.getDate()}日 ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+let connectingRealtime = false, disposed = false;
 async function connectRealtime() {
-  if (!store.currentUserId || !chatId.value || realtimeClient) return;
-  realtimeClient = await createRealtimeClient(store.currentUserId);
-  await subscribeRealtime(realtimeClient, store.currentUserId, `chat:${chatId.value}`, () => {
-    loadChat().catch(() => undefined);
-  });
+  if (!store.currentUserId || !chatId.value || realtimeClient || connectingRealtime || disposed) return;
+  connectingRealtime = true;
+  let next: Awaited<ReturnType<typeof createRealtimeClient>> | null = null;
+  try {
+    next = await createRealtimeClient(store.currentUserId);
+    if (disposed) { next.disconnect(); return; }
+    realtimeClient = next;
+    await subscribeRealtime(next, store.currentUserId, `chat:${chatId.value}`, () => {
+      loadChat().catch(() => undefined);
+    });
+  } catch (error) {
+    next?.disconnect();
+    if (realtimeClient === next) realtimeClient = null;
+  } finally { connectingRealtime = false; }
 }
 
 onLoad((query) => {
+  if (!store.ensureLogin()) return;
   if (!query?.chatId) {
     loadError.value = "缺少群聊参数";
     return;
@@ -142,31 +155,33 @@ onLoad((query) => {
   chatId.value = query.chatId as string;
   connectRealtime().catch(() => undefined);
   loadChat().catch(() => undefined);
+  // Mark read only on explicit entry; recovery and resubscription only fetch.
+  api.markChatRead(chatId.value, store.currentUserId).then(() => store.refreshChats()).catch(() => undefined);
 });
 
 onUnload(() => {
+  disposed = true;
   realtimeClient?.disconnect();
   realtimeClient = null;
 });
 </script>
 
 <style scoped>
+.page-shell { color: var(--text-primary); font-family: inherit; font-size: 30rpx; line-height: 1.6; }
+.panel { box-shadow: none; }
 .chat-page {
   display: flex;
   flex-direction: column;
   gap: 20rpx;
 }
-
 .chat-header,
 .composer {
   padding: 20rpx;
 }
-
 .chat-header__title {
   font-size: 30rpx;
   font-weight: 700;
 }
-
 .chat-header__top,
 .composer__footer {
   display: flex;
@@ -174,85 +189,89 @@ onUnload(() => {
   justify-content: space-between;
   gap: 16rpx;
 }
-
 .chat-header__session {
   color: var(--accent);
-  font-size: 23rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
-
 .pill--disabled {
   opacity: 0.55;
   pointer-events: none;
 }
-
 .chat-list {
   flex: 1;
   min-height: 58vh;
   padding: 20rpx;
 }
-
 .message-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   margin-bottom: 18rpx;
 }
-
 .message-item--mine {
   align-items: flex-end;
 }
-
 .message-item__name {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: var(--text-soft);
 }
-
 .message-item__bubble {
   display: inline-flex;
   margin-top: 8rpx;
   padding: 18rpx 20rpx;
   border-radius: 22rpx 22rpx 22rpx 8rpx;
-  background: rgba(255, 255, 255, 0.84);
+  background: var(--surface);
   font-size: 25rpx;
   line-height: 1.6;
 }
-
 .message-item--mine .message-item__bubble {
   border-radius: 22rpx 22rpx 8rpx 22rpx;
-  color: #fff8ef;
+  color: #fff;
   background: var(--accent);
 }
-
 .message-item__time {
   margin-top: 6rpx;
   color: var(--text-soft);
-  font-size: 20rpx;
+  font-size: 24rpx;
 }
-
 .composer__input {
   width: 100%;
   min-height: 160rpx;
   padding: 18rpx;
   margin-bottom: 12rpx;
   border-radius: 20rpx;
-  background: rgba(255, 255, 255, 0.76);
+  background: var(--surface);
   border: 1px solid var(--line);
 }
-
 .composer__footer {
   color: var(--text-soft);
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
-
 .chat-state {
   padding: 32rpx;
   color: var(--text-soft);
   text-align: center;
 }
-
 .chat-state__retry {
   width: 220rpx;
   margin-top: 20rpx;
 }
+.chat-header,
+.composer,
+.chat-list { background: var(--midnight-panel); }
+.chat-header__title { color: var(--midnight-ink); font-family: inherit; }
+.chat-header__session { color: var(--midnight-rose); }
+.message-item__bubble,
+.composer__input { color: var(--midnight-ink); border-color: var(--midnight-line); background: var(--midnight-panel-soft); }
+.message-item--mine .message-item__bubble { background: var(--midnight-coral); color: #fff; }
+
+.chat-header__title { flex: 1; min-width: 0; font-size: 36rpx; overflow-wrap: anywhere; }
+.chat-header__session { flex-shrink: 0; }
+.chat-list { background: var(--midnight-bg); }
+.message-item__bubble { max-width: 88%; border: 1px solid var(--midnight-line); background: var(--surface); font-size: 30rpx; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-item--mine .message-item__bubble { border-color: var(--primary); background: var(--primary); color: #fff; }
+.composer__input { box-sizing: border-box; color: var(--text-primary); background: var(--surface); font-size: 30rpx; }
+.pill--active { color: #fff; background: var(--primary); border-color: var(--primary); }
+.pill--disabled { opacity: 1; }
 </style>

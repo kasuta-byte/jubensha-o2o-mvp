@@ -410,3 +410,26 @@ This document records unattended changes made while the project owner is away. E
 
 - Verify the message-center invitation feedback in a browser interaction sequence with a real pending invitation.
 - Avoid adding a second notification history model while the current invitation cards already provide the authoritative lifecycle state.
+
+## 2026-08-11 - 午夜信笺 UI 改造与运行时稳定性
+
+**Implemented:**
+
+- Reworked the uni-app visual system around the approved Midnight Letter direction: midnight panels, ivory display text, coral primary actions, rose emotional tags, violet information accents, safe-area spacing, and dark tab/navigation chrome.
+- Added emotion filters and direct player session cards to the home page. Cards show mood labels, VIP/role availability, car-group status, remaining places, and a direct session action without requiring users to enter the script library first.
+- Reframed community around `余韵`、`找同频`、`约车`、`真实评价`; restyled messages as an action-first surface; added a visible session-rule summary to script details; applied the shared visual tokens to login, profile, chat, car-group, community authoring, and merchant publishing screens.
+- Added `player-ui.ts` for pure mood/state copy and `test:emotional-ui` for source-level redesign coverage.
+- Found and fixed an H5-only 375px horizontal overflow: `uni-scroll-view` now uses `box-sizing: border-box` with the page shell.
+- Found and fixed a Prisma/PostgreSQL concurrency defect during live UI verification. Read-only GET routes previously called `runService`, which deleted and recreated the full persisted state for every request. `runReadService` now loads state without saving, and a new backend regression test verifies concurrent read endpoints perform zero saves.
+
+**Verification evidence:**
+
+- `apps/frontend`: `npm run build:h5`, `npm run type-check`, and every UI check (`auth`, `merchant-publish`, `home-session-entry`, `script-library`, `car-group`, `community`, `messages`, `search`, `emotional-ui`) exited with code 0.
+- `apps/backend`: `npm run test` and `npm run build` exited with code 0. The read-only-route regression test was observed failing before the fix and passing afterward.
+- Runtime: PostgreSQL at `127.0.0.1:5432`, Fastify at `http://localhost:4000`, and H5 at `http://localhost:5173` were started. Home, community, and messages rendered with live persisted data.
+- Browser checks: no horizontal overflow at 375px or 1440px; screenshots confirmed the bottom navigation does not obscure visible content and the core actions remain readable.
+
+**Next unattended focus:**
+
+- Persist editorial mood tags in the script/session model instead of deriving the initial display tags from current script metadata.
+- Add browser-level coverage for a real pending car invitation so the message action-first group can be exercised with live invite data.

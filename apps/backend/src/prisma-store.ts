@@ -13,6 +13,13 @@ import type {
   CommunityReport,
   ChatMemberIdentity,
   DmProfile,
+  DmBooking,
+  DmMonthlyPlan,
+  DmSlot,
+  DirectChat,
+  DirectMessage,
+  FriendRequest,
+  Friendship,
   LockStatus,
   OrderStatus,
   Session,
@@ -21,6 +28,7 @@ import type {
   SessionType,
   RuntimeState,
   UserProfile
+  ,UserBlock
 } from "./types.js";
 
 function iso(value: Date | string | null | undefined) {
@@ -40,31 +48,44 @@ export class PrismaStateStore implements StateStore {
   constructor(private readonly prisma = new PrismaClient()) {}
 
   async load(): Promise<RuntimeState> {
-    const [users, merchants, merchantVips, sessionWhitelists, reminders, scripts, stores, dms, sessions, carGroups, invitations, locks, orders, aiEntries, communityPosts, communityComments, communityLikes, communityFavorites, communityReports, communityActivities] =
+    return this.prisma.$transaction((tx) => this.loadFrom(tx), { isolationLevel: "RepeatableRead", timeout: 60000 });
+  }
+
+  private async loadFrom(client: Prisma.TransactionClient): Promise<RuntimeState> {
+    const [dmConfigs, dmPlans, dmBookings, storeMembershipLevels, storeMemberships] = await Promise.all([
+      client.dmScriptConfig.findMany({ include: { roles: { include: { capabilities: true } } } }),
+      client.dmMonthlyPlan.findMany(), client.dmBooking.findMany(),
+      client.storeMembershipLevel.findMany(), client.storeMembership.findMany()
+    ]);
+    const [users, merchants, merchantVips, sessionWhitelists, reminders, scripts, stores, dms, sessions, carGroups, invitations, locks, orders, aiEntries, communityPosts, communityComments, communityLikes, communityFavorites, communityReports, communityActivities, friendRequests, friendships, userBlocks, directChats] =
       await Promise.all([
-        this.prisma.user.findMany(),
-        this.prisma.merchant.findMany(),
-        this.prisma.merchantVip.findMany(),
-        this.prisma.sessionWhitelist.findMany(),
-        this.prisma.sessionReminder.findMany(),
-        this.prisma.script.findMany(),
-        this.prisma.store.findMany(),
-        this.prisma.dmProfile.findMany(),
-        this.prisma.session.findMany({ include: { roles: true } }),
-        this.prisma.carGroup.findMany({ include: { roles: true } }),
-        this.prisma.carInvitation.findMany(),
-        this.prisma.roleLock.findMany(),
-        this.prisma.order.findMany(),
-        this.prisma.aiChatEntry.findMany(),
-        this.prisma.communityPost.findMany(),
-        this.prisma.communityComment.findMany(),
-        this.prisma.communityLike.findMany(),
-        this.prisma.communityFavorite.findMany(),
-        this.prisma.communityReport.findMany(),
-        this.prisma.communityActivity.findMany()
+        client.user.findMany(),
+        client.merchant.findMany(),
+        client.merchantVip.findMany(),
+        client.sessionWhitelist.findMany(),
+        client.sessionReminder.findMany(),
+        client.script.findMany(),
+        client.store.findMany(),
+        client.dmProfile.findMany(),
+        client.session.findMany({ include: { roles: true } }),
+        client.carGroup.findMany({ include: { roles: true } }),
+        client.carInvitation.findMany(),
+        client.roleLock.findMany(),
+        client.order.findMany(),
+        client.aiChatEntry.findMany(),
+        client.communityPost.findMany(),
+        client.communityComment.findMany(),
+        client.communityLike.findMany(),
+        client.communityFavorite.findMany(),
+        client.communityReport.findMany(),
+        client.communityActivity.findMany()
+        ,client.friendRequest.findMany(),
+        client.friendship.findMany(),
+        client.userBlock.findMany(),
+        client.directChat.findMany({ include: { messages: true } })
       ]);
 
-    const chatThreads = await this.prisma.chatThread.findMany({
+    const chatThreads = await client.chatThread.findMany({
       include: {
         members: true,
         messages: true
@@ -72,6 +93,21 @@ export class PrismaStateStore implements StateStore {
     });
 
     return {
+      storeMembershipLevels,
+      storeMemberships,
+      dmScriptConfigs: dmConfigs.map((config) => {
+        const byDm = new Map<string, string[]>();
+        for (const role of config.roles) for (const capability of role.capabilities) {
+          byDm.set(capability.dmId, [...(byDm.get(capability.dmId) ?? []), role.id]);
+        }
+        return { id: config.id, merchantId: config.merchantId, scriptId: config.scriptId,
+          durationMinutes: config.durationMinutes,
+          roles: config.roles.map((role) => ({ id: role.id, name: role.name, summary: role.summary })),
+          capabilities: [...byDm].map(([dmId, roleIds]) => ({ dmId, roleIds })) };
+      }),
+      dmMonthlyPlans: dmPlans.map((plan) => ({ ...plan, days: plan.days as unknown as DmMonthlyPlan["days"] })),
+      dmBookings: dmBookings.map((booking) => ({ ...booking, status: booking.status as DmBooking["status"],
+        startsAt: booking.startsAt.toISOString(), endsAt: booking.endsAt.toISOString(), expiresAt: iso(booking.expiresAt) })),
       users: users.map(
         (user): UserProfile => ({
           id: user.id,
@@ -81,6 +117,19 @@ export class PrismaStateStore implements StateStore {
           nickname: user.nickname,
           level: user.level,
           city: user.city,
+          avatarUrl: user.avatarUrl ?? undefined,
+          gender: (user.gender ?? undefined) as UserProfile["gender"],
+          birthday: user.birthday ?? undefined,
+          backgroundImageUrl: user.backgroundImageUrl ?? undefined,
+          signature: user.signature,
+          publicProfileEnabled: user.publicProfileEnabled,
+          preferredScriptTypes: user.preferredScriptTypes,
+          preferredEmotions: user.preferredEmotions,
+          preferredArea: user.preferredArea ?? undefined,
+          maxDistanceKm: user.maxDistanceKm ?? undefined,
+          acceptLastMinuteCarpool: user.acceptLastMinuteCarpool,
+          preferVipSessions: user.preferVipSessions,
+          notificationPreferences: (user.notificationPreferences as Record<string, boolean>) || {},
           badges: user.badges,
           roles: user.roles as AccountRole[],
           activeRole: user.activeRole as AccountRole,
@@ -107,12 +156,14 @@ export class PrismaStateStore implements StateStore {
           id: entry.id,
           sessionId: entry.sessionId,
           userId: entry.userId,
-          kind: entry.kind as "vip" | "public",
+          kind: entry.kind as SessionReminder["kind"],
           createdAt: entry.createdAt.toISOString()
         })
       ),
       scripts: scripts.map((script) => ({
         id: script.id,
+        storeId: script.storeId ?? undefined,
+        metadata: (script.metadata ?? undefined) as RuntimeState["scripts"][number]["metadata"],
         title: script.title,
         cover: script.cover,
         type: script.type,
@@ -138,8 +189,12 @@ export class PrismaStateStore implements StateStore {
         averagePrice: store.averagePrice,
         address: store.address,
         city: store.city,
+        latitude: store.latitude ?? undefined,
+        longitude: store.longitude ?? undefined,
         phone: store.phone,
         openHours: store.openHours,
+        noonStartsAt: store.noonStartsAt,
+        eveningStartsAt: store.eveningStartsAt,
         popularity: store.popularity,
         distanceKm: store.distanceKm,
         hotComment: store.hotComment,
@@ -173,6 +228,11 @@ export class PrismaStateStore implements StateStore {
           carNumber: carGroup.carNumber,
           capacity: carGroup.capacity,
           leaderUserId: carGroup.leaderUserId ?? undefined,
+          accessMode: carGroup.accessMode === "public" || carGroup.accessMode === "friends_first" ? carGroup.accessMode : undefined,
+          ...(carGroup.dropScope || carGroup.dropRecipientIds.length ? {
+            dropScope: carGroup.dropScope === "public" && !carGroup.dropRecipientIds.length ? "public" as const : "targeted" as const,
+            dropRecipientIds: carGroup.dropRecipientIds
+          } : {}),
           status: carGroup.status as CarGroup["status"],
           grabEndsAt: carGroup.grabEndsAt.toISOString(),
           carpoolEndsAt: carGroup.carpoolEndsAt.toISOString(),
@@ -193,10 +253,11 @@ export class PrismaStateStore implements StateStore {
       ),
       invitations: invitations.map(
         (invitation): CarInvitation => ({
-          id: invitation.id,
-          carGroupId: invitation.carGroupId,
-          inviterUserId: invitation.inviterUserId,
-          inviteeUserId: invitation.inviteeUserId,
+        id: invitation.id,
+        carGroupId: invitation.carGroupId,
+        inviterUserId: invitation.inviterUserId,
+        inviteeUserId: invitation.inviteeUserId,
+        roleId: invitation.roleId ?? undefined,
           status: invitation.status as CarInvitation["status"],
           orderId: invitation.orderId ?? undefined,
           reservedAt: invitation.reservedAt.toISOString(),
@@ -212,7 +273,12 @@ export class PrismaStateStore implements StateStore {
           merchantId: session.merchantId,
           scriptId: session.scriptId,
           storeId: session.storeId,
-          dmId: session.dmId,
+          dmId: session.dmId ?? undefined,
+          dmSelectionMode: session.dmSelectionMode as Session["dmSelectionMode"],
+          dmCandidateIds: session.dmCandidateIds,
+          durationMinutes: session.durationMinutes ?? undefined,
+          slot: (session.slot ?? undefined) as DmSlot | undefined,
+          endsAt: iso(session.endsAt),
           title: session.title,
           startsAt: session.startsAt.toISOString(),
           location: session.location,
@@ -268,6 +334,7 @@ export class PrismaStateStore implements StateStore {
       chats: chatThreads.map((chat) => ({
         id: chat.id,
         sessionId: chat.sessionId,
+        ...(chat.scopeKey === "session" ? {} : { carGroupId: chat.scopeKey }),
         title: chat.title,
         memberIdentities: chat.members.map(
           (member): ChatMemberIdentity => ({
@@ -301,6 +368,11 @@ export class PrismaStateStore implements StateStore {
           city: post.city,
           spoilerLevel: post.spoilerLevel as CommunityPost["spoilerLevel"],
           sessionId: post.sessionId ?? undefined,
+          scriptId: post.scriptId ?? undefined,
+          location: post.latitude != null && post.longitude != null && post.locationName ? {
+            latitude: post.latitude, longitude: post.longitude, name: post.locationName,
+            ...(post.locationAddress != null ? { address: post.locationAddress } : {})
+          } : undefined,
           createdAt: post.createdAt.toISOString(),
           updatedAt: post.updatedAt.toISOString()
         })
@@ -347,12 +419,39 @@ export class PrismaStateStore implements StateStore {
         orderId: entry.orderId,
         roleName: entry.roleName,
         prompt: entry.prompt
-      }))
+      })),
+      friendRequests: friendRequests.map((entry): FriendRequest => ({ id: entry.id, requesterUserId: entry.requesterUserId, recipientUserId: entry.recipientUserId, reason: entry.reason, source: entry.source as FriendRequest["source"], status: entry.status as FriendRequest["status"], createdAt: entry.createdAt.toISOString(), handledAt: iso(entry.handledAt) })),
+      friendships: friendships.map((entry): Friendship => ({ id: entry.id, userAId: entry.userAId, userBId: entry.userBId, createdAt: entry.createdAt.toISOString(), deletedAt: iso(entry.deletedAt) })),
+      userBlocks: userBlocks.map((entry): UserBlock => ({ id: entry.id, blockerUserId: entry.blockerUserId, blockedUserId: entry.blockedUserId, createdAt: entry.createdAt.toISOString() })),
+      directChats: directChats.map((entry): DirectChat => ({ id: entry.id, userIds: [entry.userAId, entry.userBId], createdAt: entry.createdAt.toISOString(), updatedAt: entry.updatedAt.toISOString(), messages: entry.messages.map((message): DirectMessage => ({ id: message.id, chatId: message.chatId, senderUserId: message.senderUserId, content: message.content, sentAt: message.sentAt.toISOString() })) }))
     };
   }
 
   async save(state: RuntimeState): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261014)`;
+      await this.saveInto(tx, state);
+    }, { timeout: 60000, maxWait: 60000 });
+  }
+
+  async mutate<T>(action: (state: RuntimeState) => T | Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261014)`;
+      const state = await this.loadFrom(tx);
+      const result = await action(state);
+      await this.saveInto(tx, state);
+      return result;
+    }, { timeout: 60000, maxWait: 60000 });
+  }
+
+  private async saveInto(tx: Prisma.TransactionClient, state: RuntimeState): Promise<void> {
+      await tx.storeMembership.deleteMany();
+      await tx.storeMembershipLevel.deleteMany();
+      await tx.dmBooking.deleteMany();
+      await tx.dmCapability.deleteMany();
+      await tx.dmPerformanceRole.deleteMany();
+      await tx.dmScriptConfig.deleteMany();
+      await tx.dmMonthlyPlan.deleteMany();
       await tx.aiChatEntry.deleteMany();
       await tx.communityActivity.deleteMany();
       await tx.communityReport.deleteMany();
@@ -378,6 +477,12 @@ export class PrismaStateStore implements StateStore {
       await tx.script.deleteMany();
       await tx.merchant.deleteMany();
       await tx.user.deleteMany();
+      await tx.directMessage.deleteMany();
+      await tx.directChatMember.deleteMany();
+      await tx.directChat.deleteMany();
+      await tx.userBlock.deleteMany();
+      await tx.friendship.deleteMany();
+      await tx.friendRequest.deleteMany();
 
       for (const user of state.users) {
         await tx.user.create({
@@ -389,6 +494,19 @@ export class PrismaStateStore implements StateStore {
             nickname: user.nickname,
             level: user.level,
             city: user.city,
+            avatarUrl: user.avatarUrl,
+            gender: user.gender,
+            birthday: user.birthday,
+            backgroundImageUrl: user.backgroundImageUrl,
+            signature: user.signature,
+            publicProfileEnabled: user.publicProfileEnabled,
+            preferredScriptTypes: user.preferredScriptTypes,
+            preferredEmotions: user.preferredEmotions,
+            preferredArea: user.preferredArea,
+            maxDistanceKm: user.maxDistanceKm,
+            acceptLastMinuteCarpool: user.acceptLastMinuteCarpool,
+            preferVipSessions: user.preferVipSessions,
+            notificationPreferences: json(user.notificationPreferences),
             badges: user.badges,
             roles: user.roles,
             activeRole: user.activeRole,
@@ -399,25 +517,41 @@ export class PrismaStateStore implements StateStore {
         });
       }
 
-      for (const merchant of state.merchants) {
-        await tx.merchant.create({ data: merchant });
+      for (const request of state.friendRequests) {
+        await tx.friendRequest.create({ data: { id: request.id, requesterUserId: request.requesterUserId, recipientUserId: request.recipientUserId, reason: request.reason, source: request.source, status: request.status, createdAt: new Date(request.createdAt), handledAt: date(request.handledAt) } });
+      }
+      for (const friendship of state.friendships) {
+        await tx.friendship.create({ data: { id: friendship.id, userAId: friendship.userAId, userBId: friendship.userBId, createdAt: new Date(friendship.createdAt), deletedAt: date(friendship.deletedAt) } });
+      }
+      for (const block of state.userBlocks) {
+        await tx.userBlock.create({ data: { id: block.id, blockerUserId: block.blockerUserId, blockedUserId: block.blockedUserId, createdAt: new Date(block.createdAt) } });
+      }
+      for (const chat of state.directChats) {
+        await tx.directChat.create({ data: { id: chat.id, userAId: chat.userIds[0], userBId: chat.userIds[1], createdAt: new Date(chat.createdAt), updatedAt: new Date(chat.updatedAt), members: { create: chat.userIds.map((userId) => ({ userId })) }, messages: { create: chat.messages.map((message) => ({ id: message.id, senderUserId: message.senderUserId, content: message.content, sentAt: new Date(message.sentAt) })) } } });
       }
 
-      for (const script of state.scripts) {
-        await tx.script.create({
-          data: {
-            ...script,
-            characters: json(script.characters),
-            reviews: json(script.reviews)
-          }
-        });
+      for (const merchant of state.merchants) {
+        await tx.merchant.create({ data: merchant });
       }
 
       for (const store of state.stores) {
         await tx.store.create({
           data: {
             ...store,
+            latitude: store.latitude ?? null,
+            longitude: store.longitude ?? null,
             reviews: json(store.reviews)
+          }
+        });
+      }
+
+      for (const script of state.scripts) {
+        await tx.script.create({
+          data: {
+            ...script,
+            metadata: script.metadata ? json(script.metadata) : undefined,
+            characters: json(script.characters),
+            reviews: json(script.reviews)
           }
         });
       }
@@ -435,6 +569,9 @@ export class PrismaStateStore implements StateStore {
         await tx.merchantVip.create({ data: vip });
       }
 
+      if (state.storeMembershipLevels.length) await tx.storeMembershipLevel.createMany({ data: state.storeMembershipLevels });
+      if (state.storeMemberships.length) await tx.storeMembership.createMany({ data: state.storeMemberships });
+
       for (const session of state.sessions) {
         await tx.session.create({
           data: {
@@ -444,6 +581,11 @@ export class PrismaStateStore implements StateStore {
             scriptId: session.scriptId,
             storeId: session.storeId,
             dmId: session.dmId,
+            dmSelectionMode: session.dmSelectionMode ?? "fixed",
+            dmCandidateIds: session.dmCandidateIds ?? [],
+            durationMinutes: session.durationMinutes,
+            slot: session.slot,
+            endsAt: date(session.endsAt),
             title: session.title,
             startsAt: new Date(session.startsAt),
             location: session.location,
@@ -494,6 +636,9 @@ export class PrismaStateStore implements StateStore {
             carNumber: carGroup.carNumber,
             capacity: carGroup.capacity,
             leaderUserId: carGroup.leaderUserId,
+            accessMode: carGroup.accessMode,
+            dropScope: carGroup.dropScope,
+            dropRecipientIds: carGroup.dropRecipientIds ?? [],
             status: carGroup.status,
             grabEndsAt: new Date(carGroup.grabEndsAt),
             carpoolEndsAt: new Date(carGroup.carpoolEndsAt),
@@ -526,6 +671,11 @@ export class PrismaStateStore implements StateStore {
             city: post.city,
             spoilerLevel: post.spoilerLevel,
             sessionId: post.sessionId,
+            scriptId: post.scriptId,
+            latitude: post.location?.latitude ?? null,
+            longitude: post.location?.longitude ?? null,
+            locationName: post.location?.name ?? null,
+            locationAddress: post.location?.address ?? null,
             createdAt: new Date(post.createdAt),
             updatedAt: new Date(post.updatedAt)
           }
@@ -615,6 +765,7 @@ export class PrismaStateStore implements StateStore {
             carGroupId: invitation.carGroupId,
             inviterUserId: invitation.inviterUserId,
             inviteeUserId: invitation.inviteeUserId,
+            roleId: invitation.roleId,
             status: invitation.status,
             orderId: invitation.orderId,
             reservedAt: new Date(invitation.reservedAt),
@@ -630,6 +781,7 @@ export class PrismaStateStore implements StateStore {
           data: {
             id: chat.id,
             sessionId: chat.sessionId,
+            scopeKey: chat.carGroupId ?? "session",
             title: chat.title
           }
         });
@@ -667,7 +819,20 @@ export class PrismaStateStore implements StateStore {
       for (const entry of state.aiEntries) {
         await tx.aiChatEntry.create({ data: entry });
       }
-    });
+      for (const config of state.dmScriptConfigs ?? []) {
+        await tx.dmScriptConfig.create({ data: { id: config.id, merchantId: config.merchantId,
+          scriptId: config.scriptId, durationMinutes: config.durationMinutes,
+          roles: { create: config.roles.map((role) => ({ ...role,
+            capabilities: { create: config.capabilities.filter((cap) => cap.roleIds.includes(role.id)).map((cap) => ({ dmId: cap.dmId })) }
+          })) } } });
+      }
+      for (const plan of state.dmMonthlyPlans ?? []) {
+        await tx.dmMonthlyPlan.create({ data: { ...plan, days: json(plan.days) } });
+      }
+      for (const booking of state.dmBookings ?? []) {
+        await tx.dmBooking.create({ data: { ...booking, startsAt: new Date(booking.startsAt),
+          endsAt: new Date(booking.endsAt), expiresAt: date(booking.expiresAt) } });
+      }
   }
 
   async close(): Promise<void> {

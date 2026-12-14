@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/service.test.ts tests/store.test.ts tests/app.test.ts",
+    "test": "tsx --test tests/service.test.ts tests/store.test.ts tests/app.test.ts tests/dm-scheduling.test.ts tests/dm-api.test.ts tests/auth.test.ts tests/test-accounts.test.ts tests/p0-release.test.ts tests/store-location.test.ts tests/community-location.test.ts tests/script-detail-p1.test.ts tests/merchant-memberships.test.ts tests/profile-p1.test.ts tests/p2-api.test.ts tests/script-rankings.test.ts tests/friend-suggestions.test.ts tests/car-drops.test.ts tests/order-guides.test.ts",
+    "test:dm-persistence": "tsx tests/dm-persistence.test.ts",
+    "test:p2-browser": "tsx tests/p2-browser.ts",
     "test:service": "tsx --test tests/service.test.ts",
     "test:store": "tsx --test tests/store.test.ts",
     "test:prisma-store": "tsx --test tests/prisma-store.test.ts",
@@ -15,7 +17,9 @@
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "db:push": "prisma db push",
-    "db:seed": "tsx src/prisma-seed.ts"
+    "db:seed": "tsx src/prisma-seed.ts",
+    "db:import-qian-dao": "tsx src/import-qian-dao.ts"
+    ,"demo:friend-flow": "tsx src/demo-flow.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^8.3.1",

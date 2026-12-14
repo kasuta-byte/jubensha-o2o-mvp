@@ -3,6 +3,42 @@ import test from "node:test";
 import { createSeedState } from "../src/seed.js";
 import { JubenService } from "../src/services.js";
 
+test("expired registration is excluded from discovery and refuses new seat locks", () => {
+  const state = createSeedState();
+  const session = state.sessions[0];
+  const service = new JubenService(state);
+  const cutoff = new Date(session.carpoolEndsAt).toISOString();
+  const card = service.getSessionDetail(session.id, undefined, cutoff);
+  assert.equal(card.status, "registration_closed");
+  assert.ok(!service.search({ type: "session", availableOnly: true, nowIso: cutoff }).some(result => result.id === session.id));
+  assert.throws(() => service.lockRole({
+    sessionId: session.id, userId: state.users[0].id, roleId: session.roles[0].id, nowIso: cutoff
+  }), /报名已截止/);
+});
+
+test("only the leader can open a friends-first car and unpaid invitations release at the deadline", () => {
+  const state = createSeedState();
+  const session = state.sessions[0];
+  const car = state.carGroups.find(item => item.sessionId === session.id)!;
+  const leader = state.users[0].id;
+  const player = state.users[1].id;
+  car.leaderUserId = leader;
+  const before = new Date(Date.parse(car.grabEndsAt) - 60_000).toISOString();
+  state.invitations.push({ id: "car-access-invite", carGroupId: car.id, inviterUserId: leader, inviteeUserId: player, status: "pending", createdAt: before });
+  const service = new JubenService(state);
+  const view = (nowIso: string) => service.getSessionDetail(session.id, player, nowIso).carGroups.find(item => item.id === car.id)!;
+  assert.equal(view(before).currentUserCanEnter, false);
+  assert.throws(() => service.setCarAccess({ carGroupId: car.id, operatorUserId: player, accessMode: "public", nowIso: before }), /车主/);
+  service.setCarAccess({ carGroupId: car.id, operatorUserId: leader, accessMode: "public", nowIso: before });
+  assert.equal(view(before).currentUserCanEnter, true);
+  assert.equal(state.invitations[0].status, "revoked");
+  service.setCarAccess({ carGroupId: car.id, operatorUserId: leader, accessMode: "friends_first", nowIso: before });
+  state.invitations[0].status = "accepted";
+  assert.equal(view(before).currentUserCanEnter, true);
+  assert.equal(view(car.grabEndsAt).status, "carpooling");
+  assert.equal(state.invitations[0].status, "revoked");
+});
+
 test("returns mixed search results for a keyword", () => {
   const service = new JubenService(createSeedState());
 
@@ -10,6 +46,129 @@ test("returns mixed search results for a keyword", () => {
 
   assert.equal(results.some((entry) => entry.type === "grab"), true);
   assert.equal(results.some((entry) => entry.type === "script"), true);
+});
+
+test("publishing after deleted sessions uses an unused session id", () => {
+  const state = createSeedState();
+  state.sessions = [state.sessions[1]];
+  state.sessions[0].id = "session-7";
+  const service = new JubenService(state);
+
+  const published = service.publishSession({
+    operatorUserId: "user-merchant",
+    scriptId: "script-qian-dao-1",
+    storeId: "store-mist",
+    dmId: "dm-river",
+    title: "新场次",
+    startsAt: "2099-09-06T20:00:00+08:00",
+    price: 268,
+    vipEnabled: false,
+    publicWindowStartsAt: "2099-09-06T11:00:00+08:00",
+    grabEndsAt: "2099-09-06T17:00:00+08:00",
+    carpoolEndsAt: "2099-09-06T19:00:00+08:00",
+    roles: [
+      { name: "角色甲", summary: "简介甲" },
+      { name: "角色乙", summary: "简介乙" }
+    ]
+  });
+
+  assert.equal(published.id, "session-8");
+});
+
+test("friend request lifecycle enables friend-only direct messages", () => {
+  const service = new JubenService(createSeedState());
+  const request = service.createFriendRequest({ requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约情感本", source: "profile" });
+
+  assert.equal(service.getFriendStatus("user-aurora", "user-caden"), "outgoing_pending");
+  assert.equal(service.getFriendStatus("user-caden", "user-aurora"), "incoming_pending");
+  service.acceptFriendRequest(request.id, "user-caden");
+  assert.equal(service.listFriends("user-aurora").some((user) => user.id === "user-caden"), true);
+
+  const chat = service.getOrCreateDirectChat("user-aurora", "user-caden");
+  const message = service.postDirectMessage(chat.id, "user-aurora", "下次一起约本");
+  assert.equal(message.content, "下次一起约本");
+  assert.throws(() => service.getOrCreateDirectChat("user-nova", "user-caden"), /成为好友后才能聊天/);
+
+  service.blockUser("user-caden", "user-aurora");
+  assert.equal(service.getFriendStatus("user-aurora", "user-caden"), "blocked");
+  assert.throws(() => service.postDirectMessage(chat.id, "user-aurora", "继续聊天"), /成为好友后才能聊天|当前无法聊天/);
+});
+
+test("friend leader can select a session, car and role to invite a friend", () => {
+  const service = new JubenService(createSeedState());
+  const request = service.createFriendRequest({ requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约本", source: "profile" });
+  service.acceptFriendRequest(request.id, "user-caden");
+  const locked = service.lockRole({ sessionId: "session-mirror", carGroupId: "session-mirror-car-1", userId: "user-aurora", roleId: "session-mirror-car-1-role-lan", nowIso: "2026-07-10T10:05:00+08:00" });
+  service.payOrder({ orderId: locked.order.id, userId: "user-aurora", nowIso: "2026-07-10T10:06:00+08:00" });
+
+  const sessions = service.listInvitableSessions("user-aurora", "user-caden", "2026-07-10T10:07:00+08:00");
+  assert.equal(sessions.length > 0, true);
+  const car = sessions[0].carGroups[0];
+  const invitation = service.inviteFriendToSession({ inviterUserId: "user-aurora", inviteeUserId: "user-caden", carGroupId: car.id, roleId: car.roles[0].id, nowIso: "2026-07-10T10:07:00+08:00" });
+  assert.equal(invitation.inviteeUserId, "user-caden");
+  assert.equal(invitation.roleId, car.roles[0].id);
+  assert.throws(() => service.listInvitableSessions("user-aurora", "user-nova"), /成为好友后才能邀请进场/);
+});
+
+test("car group candidates and invitations are limited to friends", () => {
+  const service = new JubenService(createSeedState());
+  const leaderLock = service.lockRole({ sessionId: "session-mirror", carGroupId: "session-mirror-car-1", userId: "user-aurora", roleId: "session-mirror-car-1-role-lan", nowIso: "2026-07-10T11:05:00+08:00" });
+  service.payOrder({ orderId: leaderLock.order.id, userId: "user-aurora", nowIso: "2026-07-10T11:06:00+08:00" });
+
+  assert.equal(service.listCarGroupCandidates({ carGroupId: "session-mirror-car-1", userId: "user-aurora" }).some((user) => user.id === "user-caden"), false);
+  assert.throws(() => service.createInvitation({ carGroupId: "session-mirror-car-1", inviterUserId: "user-aurora", inviteeUserId: "user-caden", nowIso: "2026-07-10T11:07:00+08:00" }), /好友/);
+  const friendRequest = service.createFriendRequest({ requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约本", source: "profile" });
+  service.acceptFriendRequest(friendRequest.id, "user-caden");
+  assert.equal(service.listCarGroupCandidates({ carGroupId: "session-mirror-car-1", userId: "user-aurora" }).some((user) => user.id === "user-caden"), true);
+  assert.equal(service.createInvitation({ carGroupId: "session-mirror-car-1", inviterUserId: "user-aurora", inviteeUserId: "user-caden", nowIso: "2026-07-10T11:08:00+08:00" }).inviteeUserId, "user-caden");
+});
+
+test("searches only actionable sessions by default and keeps grab/carpool categories separate", () => {
+  const service = new JubenService(createSeedState());
+  const grabs = service.search({ keyword: "镜海", type: "grab", availableOnly: true, nowIso: "2026-07-10T10:05:00+08:00" });
+  const carpools = service.search({ keyword: "镜海", type: "carpool", availableOnly: true, nowIso: "2026-07-10T18:00:00+08:00" });
+  const sessions = service.search({ keyword: "镜海", type: "session", availableOnly: true, nowIso: "2026-07-10T18:00:00+08:00" });
+
+  assert.equal(grabs.every((entry) => entry.type === "grab"), true);
+  assert.equal(carpools.every((entry) => entry.type === "carpool"), true);
+  assert.equal(sessions.every((entry) => entry.type === "grab" || entry.type === "carpool"), true);
+  assert.equal(grabs.every((entry) => !entry.subtitle.includes("已结束")), true);
+});
+
+test("lists scripts with keyword, type and pagination filters", () => {
+  const service = new JubenService(createSeedState());
+
+  const result = service.listScripts({ keyword: "阿依达", type: "情感", page: 1, pageSize: 6 });
+
+  assert.equal(result.page, 1);
+  assert.equal(result.pageSize, 6);
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].title, "阿依达");
+});
+
+test("updates profile preferences and returns a privacy-safe public profile", () => {
+  const service = new JubenService(createSeedState());
+
+  const updated = service.updateProfile("user-aurora", {
+    avatarUrl: "/uploads/avatars/aurora.jpg",
+    signature: "今晚想玩一场高共鸣情感本",
+    preferredScriptTypes: ["情感"],
+    preferredEmotions: ["高共鸣"],
+    preferredArea: "天河",
+    maxDistanceKm: 5,
+    acceptLastMinuteCarpool: true,
+    preferVipSessions: true,
+    publicProfileEnabled: true,
+    notificationPreferences: { grabOpening: true, community: false }
+  });
+
+  assert.equal(updated.signature, "今晚想玩一场高共鸣情感本");
+  assert.deepEqual(updated.preferredEmotions, ["高共鸣"]);
+
+  const publicProfile = service.getPublicProfile("user-aurora");
+  assert.equal(publicProfile.phone, undefined);
+  assert.equal(publicProfile.orders, undefined);
+  assert.equal(publicProfile.signature, "今晚想玩一场高共鸣情感本");
 });
 
 test("vip first round blocks non vip and allows merchant vip", () => {
@@ -272,6 +431,11 @@ test("merchant publishes session and multiple users complete vip public and carp
     nowIso: "2030-07-12T10:07:00+08:00"
   });
 
+  const cadenFriendRequest = service.createFriendRequest({ requesterUserId: "user-aurora", recipientUserId: "user-caden", reason: "一起约本", source: "profile" });
+  service.acceptFriendRequest(cadenFriendRequest.id, "user-caden");
+  const registeredFriendRequest = service.createFriendRequest({ requesterUserId: "user-aurora", recipientUserId: registered.user.id, reason: "一起约本", source: "profile" });
+  service.acceptFriendRequest(registeredFriendRequest.id, registered.user.id);
+
   const carGroupId = published.carGroups[0].id;
   const cadenInvitation = service.createInvitation({
     carGroupId,
@@ -332,6 +496,34 @@ test("merchant publishes session and multiple users complete vip public and carp
   assert.equal(formed.status, "carpooling");
   assert.equal(formed.carGroups[0].status, "formed");
   assert.equal(formed.carGroups[1].status, "carpooling");
+});
+
+test("merchant workbench returns owned scripts, dms and sessions only", () => {
+  const service = new JubenService(createSeedState());
+  const workbench = service.getMerchantWorkbench("user-merchant");
+
+  assert.equal(workbench.stores.every((store) => store.merchantId === "merchant-mist"), true);
+  assert.equal(workbench.scripts.some((script) => script.id === "script-mirror"), true);
+  assert.equal(workbench.dms.every((dm) => dm.residentStoreId === "store-mist"), true);
+  assert.equal(workbench.sessions.every((session) => session.merchantId === "merchant-mist"), true);
+});
+
+test("merchant cannot publish a session that starts too soon", () => {
+  const service = new JubenService(createSeedState());
+  const soon = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  assert.throws(() => service.publishSession({
+    operatorUserId: "user-merchant",
+    scriptId: "script-mirror",
+    storeId: "store-mist",
+    dmId: "dm-river",
+    startsAt: soon,
+    price: 268,
+    vipEnabled: false,
+    publicWindowStartsAt: new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString(),
+    grabEndsAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+    carpoolEndsAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    roles: [{ name: "A", summary: "role" }, { name: "B", summary: "role" }]
+  }), /15 分钟/);
 });
 
 test("merchant published session can whitelist a normal player for vip first round", () => {
